@@ -1,0 +1,22 @@
+{
+  "name": "narrativedesk",
+  "version": "1.0.0",
+  "description": "TideStudio · 本地分支剧情工作台",
+  "scripts": {
+    "build": "node studio/build.cjs",
+    "test": "npm run build && node studio/test.cjs",
+    "desktop": "pwsh.exe -NoProfile -File studio/package.ps1"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "commonjs",
+  "dependencies": {
+    "@xyflow/react": "^12.12.1",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.94.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "private": true
+}
