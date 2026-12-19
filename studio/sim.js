@@ -1,13 +1,38 @@
-import {asTime,decisionActor,traitsFor,phoneIssues,channels,subject} from './mobile'
+import {ordered,summary} from './time'
+import {automatic,isLike,asTime,decisionActor,traitsFor,phoneIssues,channels,subject} from './mobile'
 import {catalog,byKey,kinds,decision,manual,condition,tag,evaluate,showVal} from './rules'
 
 const time=s=>s.day*1440+s.hour*60+s.minute
 const title=n=>n.name||n.line.slice(0,14)||kinds[n.kind]||'对话'
 export function startSession(b,id=b.start){
   const values=Object.fromEntries(catalog(b).map(f=>[f.id,f.initial]))
-  return {id,values,inbox:[],contact:'',pending:null,due:null,fired:[],stack:[],events:{},messages:[],trace:[],locks:[],error:''}
+  return {id,values,applied:[],entered:[],inbox:[],available:[],contact:'',pending:null,due:null,fired:[],stack:[],events:{},messages:[],trace:[],locks:[],error:''}
 }
-export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,roll=Math.random}={}){
+// 时间跳转经过每个日界线、灾害阶段和定时消息，避免跳过短暂的触发条件。
+export function advance(b,previous,options={}){
+ if(!(options.minutes>0))return advanceOne(b,previous,options)
+ let s=previous
+ const target=time(s.values)+options.minutes
+ const cutoffs=[...ordered(b).map(asTime),...b.nodes.filter(n=>n.kind==='phone'&&n.mobile.mode==='time').map(n=>asTime(n.mobile))]
+ for(let i=0;i<512;i++){
+   const now=time(s.values)
+   let next=Math.min(target,(Math.floor(now/1440)+1)*1440)
+   for(const t of [...cutoffs,s.due])if(t!=null&&t>now&&t<next)next=t
+   for(const n of b.nodes){
+     const m=n.mobile
+     if(n.kind!=='phone'||m.mode!=='after'||!m.delay)continue
+     const parent=s.inbox.find(p=>p.node===m.anchor)
+     const at=m.afterAction==='liked'?parent?.likedAt:m.afterAction==='reply'?parent?.repliedAt:parent?.at
+     if(at!=null&&at+m.delay>now&&at+m.delay<next)next=at+m.delay
+   }
+   const before=s
+   s=advanceOne(b,s,{...(i?{roll:options.roll}:options),minutes:next-now})
+   if(next>=target||s.error||s.id!==before.id||s.pending!==before.pending||time(s.values)!==next)return s
+ }
+ s.error='一次最多经过 512 个时间点，可继续推进'
+ return s
+}
+function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,roll=Math.random}={}){
   const s=structuredClone(previous), v=s.values,fields=byKey(catalog(b))
   const nodes=new Map(b.nodes.map(n=>[n.id,n]))
   const trace=t=>s.trace.push(t)
@@ -19,17 +44,28 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
     const problems=phoneIssues(b,n)
     if(problems.length){trace('手机未发送 · '+problems.join('，'));return null}
     const from=n.mobile.channel==='dm'&&n.mobile.mode==='flow'&&n.mobile.respond?s.contact||n.speaker:n.speaker
-    if(!from&&n.mobile.channel!=='news')return null
-    const post={node:n.id,sender:from,at:time(v),reply:null,locks:[]}
+    if(!from&&n.mobile.channel!=='news'&&n.mobile.mode!=='outbound')return null
+    const post={node:n.id,sender:from,at:time(v),reply:null,liked:false,locks:[]}
     s.inbox.push(post)
     trace('手机更新 · '+channels[n.mobile.channel]+' / '+subject(b,n,from))
     return s.inbox.length-1
   }
   function updatePhone(){
+    s.available=[]
+    for(const item of b.nodes){
+      if(item.kind!=='phone'||item.mobile.mode!=='outbound'||s.inbox.some(p=>p.node===item.id)||phoneIssues(b,item).length)continue
+      const c=item.choices[0]
+      if(item.mobile.atAnchor&&s.id!==item.id&&s.id!==item.mobile.anchor)continue
+      if(!check(item.pushRule,item.speaker))continue
+      const blocked=!check(condition(c),item.speaker)
+      if(!blocked||!c.hidden)s.available.push({id:item.id,blocked})
+    }
     for(const post of s.inbox){
-      if(post.reply!==null)continue
       const item=nodes.get(post.node)
+      if(item.mobile.mode==='outbound')continue
       post.locks=item.choices.map(c=>{
+        if(automatic(c))return true
+        if(isLike(item,c)?post.liked:post.reply!==null)return true
         const blocked=!check(condition(c),post.sender)
         if(blocked)trace((c.hidden?'隐藏回复':'灰显回复')+' · '+c.text)
         return blocked
@@ -38,14 +74,27 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
   }
   const finish=()=>{updatePhone();return s}
   function pushUpdates(){
+    const tried=new Set()
+    let before
+    do {
+    before=s.inbox.length
     for(const item of b.nodes){
-      if(item.kind!=='phone'||item.id===s.id||item.mobile.mode==='flow'||s.inbox.some(p=>p.node===item.id))continue
+      if(item.kind!=='phone'||item.id===s.id||['flow','outbound'].includes(item.mobile.mode)||tried.has(item.id)||s.inbox.some(p=>p.node===item.id))continue
       const m=item.mobile
       if(m.mode==='hook'&&m.anchor!==s.id)continue
       if(m.mode==='time'&&time(v)<asTime(m))continue
       if(m.mode==='state'&&!item.pushRule)continue
+      if(m.mode==='after'){
+        const parent=s.inbox.find(p=>p.node===m.anchor)
+        if(!parent)continue
+        if(m.afterAction==='reply'&&m.replyId&&nodes.get(parent.node).choices[parent.reply]?.id!==m.replyId)continue
+        const at=m.afterAction==='liked'?parent.likedAt:m.afterAction==='reply'?parent.repliedAt:parent.at
+        if(at===undefined||time(v)<at+(m.delay||0))continue
+      }
+      tried.add(item.id)
       if(check(item.pushRule,item.speaker))deliver(item)
     }
+    }while(before!==s.inbox.length)
   }
   const trigger=id=>{
     s.events[id]=time(v)
@@ -55,6 +104,13 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
   function refresh(){
     const t=time(v)
     v.day=Math.floor(t/1440);v.hour=Math.floor((t-v.day*1440)/60);v.minute=t-v.day*1440-v.hour*60
+    for(const phase of ordered(b)){
+      if(asTime(phase)>t||s.applied.includes(phase.id))continue
+      s.applied.push(phase.id)
+      Object.assign(v,phase.changes)
+      const info='第 '+phase.day+' 天 · '+phase.name+'　'+summary(phase,fields)
+      message(info,'disaster');trace(info)
+    }
     v.night=+(v.hour>=18||v.hour<6)
     for(const a of b.actors)v[a.id+'.together']=+(!!v.location&&v.location===v[a.id+'.location'])
     for(const a of b.vars.filter(x=>x.scope==='剧情事件')){
@@ -77,12 +133,23 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
   s.error=''
   Object.assign(v,patch)
   v.minute+=minutes
+  if(send){
+    const item=nodes.get(send)
+    if(!s.available.some(a=>a.id===send&&!a.blocked))throw Error('主动消息不可用')
+    if(s.id!==send)s.stack.push(frame())
+    s.pending=null;s.contact=item.speaker
+    deliver(item)
+    trace('主角发送 · '+item.line)
+    take(item.choices[0])
+  }
   if(reply){
     const post=s.inbox[reply.index],c=nodes.get(post?.node)?.choices[reply.option]
-    if(!post||post.reply!==null||!c||post.locks[reply.option])throw Error('回复不可用')
+    const item=nodes.get(post?.node)
+    if(!post||!c||item.mobile.mode==='outbound'||(isLike(item,c)?post.liked:post.reply!==null)||post.locks[reply.option])throw Error('回复不可用')
     if(s.pending!==reply.index)s.stack.push(frame())
     s.pending=null
-    post.reply=reply.option;post.repliedAt=time(v)
+    if(isLike(item,c)){post.liked=true;post.likedAt=time(v)}
+    else {post.reply=reply.option;post.repliedAt=time(v)}
     s.contact=post.sender
     trace('手机回复 · '+c.text)
     take(c)
@@ -95,13 +162,35 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
   }
   s.locks=[]
   for(let steps=0;steps<128;steps++){
-    refresh()
     if(!s.id&&s.stack.length)Object.assign(s,s.stack.pop())
     const n=nodes.get(s.id)
+    if(n&&!s.entered.includes(n.chapter)){
+      s.entered.push(n.chapter)
+      const h=b.chapters.find(ch=>ch.id===n.chapter)
+      if(h?.setup&&Object.keys(h.setup).length){
+        Object.assign(v,h.setup)
+        trace('本章开场状态 · '+h.name)
+      }
+    }
+    refresh()
     v.scene=n?.place||''
     actor=n?decisionActor(n,s):''
     Object.assign(v,traitsFor(b,v,actor))
     pushUpdates()
+    const reaction=s.inbox.find(post=>{
+      const item=nodes.get(post.node)
+      return !post.resolved&&item.mobile.mode==='after'&&item.choices.some(automatic)
+    })
+    if(reaction){
+      reaction.resolved=true
+      const next=nodes.get(reaction.node).choices.find(automatic)
+      if(next&&check(condition(next),reaction.sender)){
+        s.stack.push(frame());s.pending=null;s.contact=reaction.sender
+        trace('手机互动结果 · '+title(nodes.get(reaction.node)))
+        take(next)
+      }
+      continue
+    }
     if(n?.trigger&&!s.fired.includes(n.id))s.fired.push(n.id)
     const interrupt=b.nodes.find(a=>a.kind==='npc'&&a.trigger&&!s.fired.includes(a.id)&&a.id!==s.id&&check(a.trigger,decisionActor(a,s)))
     if(interrupt){
@@ -113,6 +202,15 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
     if(!n)return finish()
     trace('▸ '+(kinds[n.kind]||'对话')+' / '+title(n))
     if(n.kind==='phone'){
+      if(n.mobile.mode==='outbound'){
+        updatePhone()
+        if(!s.available.some(a=>a.id===n.id&&!a.blocked))s.error='主动消息当前不可发送，请检查条件或重复连线'
+        return s
+      }
+      if(n.mobile.mode==='after'){
+        s.error='接话由上一条消息触发，请在原消息上设置去向，或选择其他目标'
+        return finish()
+      }
       if(s.pending===null)s.pending=deliver(n)
       if(s.pending===null){s.error='手机消息未配置完整，请检查发信人、群聊与正文';return finish()}
       if(n.choices.length)return finish()
@@ -120,7 +218,7 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
       continue
     }
     if(manual(n)){
-      if(s.messages.at(-1)?.node!==n.id)message(n.line,'speech',n.id)
+      if(s.messages.findLast(a=>a.type!=='disaster')?.node!==n.id)message(n.line,'speech',n.id)
       s.locks=n.choices.map(c=>{
         const rule=condition(c)
         if(rule)trace('检查选项 · '+c.text)
@@ -134,7 +232,7 @@ export function advance(b,previous,{patch={},pick,reply,minutes=0,resume=false,r
       if(n.until){
         if(!check(n.until)){trace('等待条件满足');return finish()}
       }else{
-        s.due??=time(v)+(n.minutes??10)
+        s.due??=n.waitAt?asTime(n.waitAt):time(v)+(n.minutes??10)
         if(time(v)<s.due){trace('还需等待 '+(s.due-time(v))+' 分钟');return finish()}
       }
     }

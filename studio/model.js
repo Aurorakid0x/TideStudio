@@ -1,4 +1,5 @@
-import {personalities,verifyMobile,info,phoneIssues} from './mobile'
+import {verifyTimeline,scheduleText} from './time'
+import {stamp,asTime,personalities,verifyMobile,info,phoneIssues} from './mobile'
 import {catalog,byKey,kinds,manual,tag,condition,describe,effectLabel,verifyRules,warnings} from './rules'
 import {indexPlaces,makePath} from './placeTree'
 const example={nodes:[
@@ -83,14 +84,24 @@ export const inspect=b=>{
  for(const c of n.choices){if(!rev.has(c.to))rev.set(c.to,[]);rev.get(c.to).push(n.id)}
  }
  for(const k of exits)for(const id of rev.get(k)||[])exits.add(id)
+ const moments=new Set()
+ for(const t of b.timeline||[]){
+   if(!t.name.trim())errors.push({id:b.start,time:true,msg:'灾害阶段未命名'})
+   for(const k of Object.keys(t.changes)){
+     const key=[t.day,t.hour,t.minute,k].join('/')
+     if(moments.has(key))errors.push({id:b.start,time:true,msg:t.name+' · 同一时刻重复设置环境，后者生效'})
+     moments.add(key)
+   }
+ }
  for(const n of b.nodes){
  const warn=msg=>errors.push({id:n.id,msg})
+ if(n.kind==='phone'&&n.mobile.mode==='after'&&(rev.has(n.id)||n.id===b.start))warn('接话只由前一条触发，请移除普通连线或更换开场')
  if(!seen.has(n.id))warn('从开场无法到达')
  if(!exits.has(n.id))warn('这条路线没有结束出口')
  warnings(n,warn)
  phoneIssues(b,n).forEach(warn)
- if(manual(n)&&!n.line.trim()&&!n.stage.trim())warn('还没有台词或动作')
- if(manual(n)&&n.choices.length&&n.choices.every(condition))warn('所有选项都有条件，建议增加保底选项')
+ if(manual(n)&&n.kind!=='phone'&&!n.line.trim()&&!n.stage.trim())warn('还没有台词或动作')
+ if(manual(n)&&n.kind!=='phone'&&n.choices.length&&n.choices.every(condition))warn('所有选项都有条件，建议增加保底选项')
  for(const c of n.choices){
  if(!c.text.trim())warn('选项文案为空')
  if(c.to&&!byId.has(c.to))warn('缺少目标节点')
@@ -110,7 +121,8 @@ export function validate(b){
  if(!array(b.traits)||!b.traits.every(t=>str(t.name,t.note)&&num(t.initial)))throw Error('主角特质无效')
  if (!array(b.places)) throw Error('地点目录格式无效')
  const ids=new Set()
- for(const a of [...b.traits,...b.places,...b.actors,...b.vars,...b.chapters,...b.nodes,...b.nodes.flatMap(n=>n.choices)]){
+ if(b.timeline!==undefined&&!array(b.timeline))throw Error("灾害时间线格式无效")
+ for(const a of [...(b.timeline||[]),...b.traits,...b.places,...b.actors,...b.vars,...b.chapters,...b.nodes,...b.nodes.flatMap(n=>n.choices)]){
  if(!a||!/^t_[a-z0-9_]+$/.test(a.id)||ids.has(a.id))throw Error('作品编号缺失或重复')
  ids.add(a.id)
  }
@@ -125,10 +137,11 @@ export function validate(b){
  for(const c of n.choices)if(!str(c.text,c.why,c.when,c.to)||!['≥','≤','='].includes(c.op)||!num(c.limit)||c.when&&!keys.has(c.when)||c.to&&!b.nodes.some(t=>t.id===c.to)||!array(c.effects))throw Error('选项目标或数值无效')
  }
  verifyRules(b)
+ verifyTimeline(b,byKey(catalog(b)))
  return b
 }
 export function script(b){
  const {paths,ordered}=indexPlaces(b.places)
  const name=id=>label(b.nodes.find(n=>n.id===id)),fields=byKey(catalog(b))
- return [b.title,b.world,'开场 · '+name(b.start),...b.actors.map(a=>a.name+'（初始好感 '+a.initial+'） '+a.bio),...b.actors.map(a=>a.name+' · '+b.personalities.map(t=>t.name+' '+(b.defaults?.[a.id+'.personality.'+t.id]??0)).join(' / ')),...b.traits.map(v=>'主角特质 · '+v.name+' = '+v.initial+' '+v.note),...b.vars.map(v=>v.name+' = '+v.initial),...ordered.filter(p=>p.notes).map(p=>'地点 · '+paths.get(p.id)+'　'+p.notes),...b.chapters.flatMap(h=>['','【'+h.kind+'】'+h.name,h.scene,...b.nodes.filter(n=>n.chapter===h.id).flatMap(n=>['','■ '+label(n)+' · '+(kinds[n.kind]||'对话'),...(n.kind==='phone'?[info(b,n),...(n.pushRule?['推送条件 '+describe(n.pushRule,fields)]:[])]:[]),...(n.fromChat&&n.kind==='npc'?['优先由来信人决策']:[]),...(n.trigger?['主动触发 '+describe(n.trigger,fields)]:[]),...(n.kind==='wait'?['等待 '+(n.until?describe(n.until,fields):(n.minutes??10)+' 分钟')]:[]),...(n.kind==='event'?['触发 '+(fields.get(n.eventId)?.name||'未设置')]:[]),...(n.place?['场景地点 · '+paths.get(n.place)]:[]),n.stage,'【'+(b.actors.find(a=>a.id===n.speaker)?.name||'旁白')+'】'+n.mood+'　'+n.line,...n.cues.map(t=>t.time+'s · '+t.kind+' '+t.name+'（'+t.duration+'s）'),...n.choices.map((c,i)=>' → '+tag(n,i)+' '+c.text+'　'+(condition(c)?describe(condition(c),fields)+(c.hidden?'〔不满足时隐藏〕':'')+'　':'')+c.effects.map(e=>effectLabel(e,fields)).join(' ')+'　进入 '+(c.to?name(c.to):'结束'))])])].join('\r\n')
+ return [b.title,b.world,...scheduleText(b,fields),'开场 · '+name(b.start),...b.actors.map(a=>a.name+'（初始好感 '+a.initial+'） '+a.bio),...b.actors.map(a=>a.name+' · '+b.personalities.map(t=>t.name+' '+(b.defaults?.[a.id+'.personality.'+t.id]??0)).join(' / ')),...b.traits.map(v=>'主角特质 · '+v.name+' = '+v.initial+' '+v.note),...b.vars.map(v=>v.name+' = '+v.initial),...ordered.filter(p=>p.notes).map(p=>'地点 · '+paths.get(p.id)+'　'+p.notes),...b.chapters.flatMap(h=>['','【'+h.kind+'】'+h.name,h.scene,...Object.entries(h.setup||{}).map(([id,v])=>'开场 · '+fields.get(id).name+' = '+(fields.get(id).options?.[v]??v)),...b.nodes.filter(n=>n.chapter===h.id).flatMap(n=>['','■ '+label(n)+' · '+(kinds[n.kind]||'对话'),...(n.kind==='phone'?[info(b,n),...(n.pushRule?['推送条件 '+describe(n.pushRule,fields)]:[])]:[]),...(n.fromChat&&n.kind==='npc'?['优先由来信人决策']:[]),...(n.trigger?['主动触发 '+describe(n.trigger,fields)]:[]),...(n.kind==='wait'?['等待 '+(n.until?describe(n.until,fields):n.waitAt?stamp(asTime(n.waitAt)):(n.minutes??10)+' 分钟')]:[]),...(n.kind==='event'?['触发 '+(fields.get(n.eventId)?.name||'未设置')]:[]),...(n.place?['场景地点 · '+paths.get(n.place)]:[]),n.stage,'【'+(b.actors.find(a=>a.id===n.speaker)?.name||'旁白')+'】'+n.mood+'　'+n.line,...n.cues.map(t=>t.time+'s · '+t.kind+' '+t.name+'（'+t.duration+'s）'),...n.choices.map((c,i)=>' → '+tag(n,i)+' '+c.text+'　'+(condition(c)?describe(condition(c),fields)+(c.hidden?'〔不满足时隐藏〕':'')+'　':'')+c.effects.map(e=>effectLabel(e,fields)).join(' ')+'　进入 '+(c.to?name(c.to):'结束'))])])].join('\r\n')
 }

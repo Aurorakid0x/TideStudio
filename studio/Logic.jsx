@@ -1,6 +1,7 @@
 import React,{useState} from 'react'
 import {Plus,X,ArrowUp,ArrowDown,GitBranch,Settings2} from 'lucide-react'
 import {catalog,byKey,operators,group,leaf,kinds,tag,decision,condition,describe,manual,linear} from './rules'
+import {clockFor} from './time'
 import {settings} from './mobile'
 import {choice,uid,label} from './model'
 import './logic.css'
@@ -15,7 +16,7 @@ const help={
  change:'在出口的「条件与结果」中设置好感、库存、环境或记忆，随后自动继续。',
  action:'在「演出」添加片段。试玩按时间顺序展示分镜，再进入下一段。',
  random:'只抽取符合条件的分支。每条的概率等于它的权重除以符合条件的权重之和。',
- wait:'停在这里，直到游戏时间过去或条件满足。试玩时可推进时间或调整状态。'
+ wait:'可等到指定日期、经过一段时间或满足条件。试玩时点「等到时间」，途中发生的灾害会同步生效。'
 }
 function NumberBox({v,set,...props}){
  return <input type="number" step="any" value={v} onChange={e=>set(+e.target.value)} {...props}/>
@@ -108,7 +109,7 @@ export function KindBar({b,v,update,edit,logic,manage}){
  const auto=decision(v)
  const events=b.vars.filter(a=>a.scope==='剧情事件')
  return <div className="kind-bar">
- <div className="flex"><GitBranch/><select aria-label="节点类型" className="grow" value={v.kind||'talk'} onChange={e=>update(a=>switchKind(a,e.target.value,b))}>
+ <div className="flex"><GitBranch/><span className="kind-label">段落类型</span><select aria-label="节点类型" className="grow" value={v.kind||'talk'} onChange={e=>update(a=>switchKind(a,e.target.value,b))}>
  {Object.entries(kinds).map(([key,name])=><option key={key} value={key} disabled={v.choices.length>1&&linear({kind:key})}>{name}</option>)}</select>
  <button onClick={manage}>状态库</button></div>
  {!manual(v)&&<small>{help[v.kind]}</small>}
@@ -117,8 +118,12 @@ export function KindBar({b,v,update,edit,logic,manage}){
  <label className="flex"><input type="checkbox" checked={!!v.trigger} onChange={e=>update(a=>a.trigger=e.target.checked?group():null)}/>主动触发 · 每次试玩一次</label>
  {v.trigger&&<button onClick={()=>logic('trigger')}>配置主动触发条件</button>}
  </>}
- {v.kind==='wait'&&<div className="flex wrap"><select aria-label="等待方式" value={v.until?'until':'time'} onChange={e=>update(a=>a.until=e.target.value==='until'?group():null)}><option value="time">等待分钟</option><option value="until">等待条件</option></select>
- {v.until?<button onClick={()=>logic('until')}>设置条件</button>:<NumberBox v={v.minutes??10} set={s=>update(a=>a.minutes=Math.max(0,Math.floor(s)))}/>}</div>}
+ {v.kind==='wait'&&<div className="flex wrap"><select aria-label="等待方式" value={v.until?'until':v.waitAt?'date':'time'} onChange={e=>update(a=>{
+   a.until=e.target.value==='until'?group():null
+   if(e.target.value==='date')a.waitAt={day:Math.min(99999,clockFor(b,b.chapters.find(h=>h.id===a.chapter)).day+1),hour:8,minute:0}
+   else delete a.waitAt
+ })}><option value="time">等待分钟</option><option value="date">等到指定日期</option><option value="until">等待条件</option></select>
+ {v.waitAt?['day','hour','minute'].map((k,i)=><label className="clock-entry" key={k}>{i===0?'Day ':''}<input type="number" aria-label={['等到第几天','等到几点','等到几分'][i]} value={v.waitAt[k]} onChange={e=>update(a=>a.waitAt[k]=Math.max(i?0:-99999,Math.min([99999,23,59][i],Math.trunc(+e.target.value))))}/>{[' 天',' 时',' 分'][i]}</label>):v.until?<button onClick={()=>logic('until')}>设置条件</button>:<NumberBox v={v.minutes??10} set={s=>update(a=>a.minutes=Math.max(0,Math.floor(s)))}/>}</div>}
  {v.kind==='event'&&<div className="flex">
  <select className="grow" aria-label="剧情事件" value={v.eventId||''} onChange={e=>update(a=>a.eventId=e.target.value)}><option value="">选择事件</option>{events.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select>
  <button onClick={()=>edit(d=>{const id=uid();d.vars.push({id,name:v.name||'事件 '+(events.length+1),scope:'剧情事件',initial:0});d.nodes.find(a=>a.id===v.id).eventId=id})}>＋ 新事件</button></div>}

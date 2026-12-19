@@ -30,6 +30,7 @@ export function catalog(b) {
     if(v.scope==='剧情事件') add(v.id+'.elapsed','时间',v.name+' · 已过分钟',-1,null,true)
   }
   add('weather','环境','天气','晴',list(['晴','阴','小雨','暴雨','大雾','暴雪','台风','酷暑']))
+  add('severity','环境','灾害等级',0)
   add('temp','环境','温度 °C',22)
   add('water','环境','水位（米）')
   add('power','环境','有电',1,yes)
@@ -103,11 +104,18 @@ export function verifyRules(b){
     const f=fields.get(id)
     if(!f||f.readonly||!value(f,v))fail()
   }
+  for(const h of b.chapters){
+    for(const [id,v] of Object.entries(h.setup||{})){
+      if(!['day','hour','minute','weather','power','location'].includes(id)||!value(fields.get(id),v))fail()
+      if(['hour','minute','day'].includes(id)&&(!Number.isInteger(v)||id!=='day'&&(v<0||v>(id==='hour'?23:59))))fail()
+    }
+  }
   for(const n of b.nodes){
     if(n.kind!==undefined&&!Object.hasOwn(kinds,n.kind))fail()
     if(n.pushRule)verify(n.pushRule)
     if(n.trigger)verify(n.trigger)
     if(n.until)verify(n.until)
+    if(n.waitAt&&(![n.waitAt.day,n.waitAt.hour,n.waitAt.minute].every(Number.isSafeInteger)||Math.abs(n.waitAt.day)>99999||n.waitAt.hour<0||n.waitAt.hour>23||n.waitAt.minute<0||n.waitAt.minute>59))fail()
     if(n.minutes!==undefined&&(!Number.isFinite(n.minutes)||n.minutes<0))fail()
     if(n.eventId&&fields.get(n.eventId)?.section!=='剧情事件')fail()
     for(const c of n.choices){
@@ -123,7 +131,7 @@ export function verifyRules(b){
 }
 export function usesPlace(b,id){
   const refs=r=>r?.items?r.items.some(refs):r?.value===id
-  return Object.values(b.defaults||{}).includes(id)||b.nodes.some(n=>refs(n.pushRule)||refs(n.trigger)||refs(n.until)||n.choices.some(c=>refs(c.rule)||c.effects.some(e=>e.set===id)))
+  return b.chapters.some(h=>h.setup?.location===id)||Object.values(b.defaults||{}).includes(id)||b.nodes.some(n=>refs(n.pushRule)||refs(n.trigger)||refs(n.until)||n.choices.some(c=>refs(c.rule)||c.effects.some(e=>e.set===id)))
 }
 export function warnings(n,warn){
   const check=r=>{
