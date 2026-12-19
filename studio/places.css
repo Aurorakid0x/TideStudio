@@ -1,0 +1,40 @@
+.first-scene,.place-picker,.spot,.find-place,.place-row,.tree-demo div{display:flex;align-items:center;gap:7px}
+.first-scene{padding:7px 14px;background:#18282c;border-bottom:1px solid #305050;justify-content:center;font-size:13px;flex-wrap:wrap}
+.first-scene strong{margin-right:8px}
+.first-scene button,.first-scene span{color:#a7b5bf;font-size:12px}
+.first-scene button.now{color:var(--mint);background:#234239}
+.place-picker{font-size:12px;color:#acbbc9;padding:3px 0;flex-wrap:wrap}
+.place-picker svg,.place-picker button,.spot{color:var(--mint)}
+.place-picker button{margin-left:auto;background:#213936;border-radius:5px}
+.place-picker select{flex:1;min-width:90px;font-size:12px}
+.spot{font-size:12px;margin:8px 0;overflow-wrap:anywhere}
+.card .spot{margin:5px 14px 0;overflow:hidden;white-space:nowrap}
+.card .spot svg{width:13px}
+.modal.locations{width:min(980px,95vw);padding:20px 24px;overflow:hidden;display:flex;flex-direction:column}
+.locations .places{display:grid;grid-template-columns:minmax(285px,35%) minmax(0,1fr);height:min(62vh,565px);min-height:0;border:1px solid #37424f;border-radius:10px;overflow:hidden}
+.place-tree{background:#151b23;display:flex;flex-direction:column;min-height:0;padding:14px 10px;border-right:1px solid #37424f}
+.place-tree>.flex{padding:0 5px}
+.place-tree .flex button{font-size:12px;padding:6px 8px}
+.find-place{padding:4px 10px;background:#10161c;border-radius:6px;color:#8d9bab;margin:14px 4px 10px}
+.find-place input{width:100%;border:0}
+.place-list,.place-detail{overflow:auto}
+.place-row{gap:2px;border-radius:6px;min-width:max-content}
+.place-row:hover{background:#232d37}
+.place-row button{border:none;padding:8px 4px;background:none;font-size:13px}
+.place-row button:hover{color:var(--mint)}
+.place-row>span,.place-row button:not(.place-name){width:26px;flex:none}
+.place-row .place-name{flex:1;justify-content:start;white-space:nowrap}
+.place-name span{max-width:210px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.tree-demo{margin:15px 5px;padding:16px;border:1px dashed #344555;border-radius:10px}
+.tree-demo div{margin-top:13px;color:#a0b3c6;font-size:13px}
+.place-detail{padding:22px 25px;overflow-wrap:anywhere}
+.place-detail h3,.place-path{font-size:20px;color:#e7f3f5;margin:17px 0;font-weight:600}
+.place-detail form label{margin-top:20px;font-size:13px}
+.place-detail form input{margin:8px 0 15px;padding:10px 12px}
+.place-detail button{padding:8px 12px}
+.place-detail .danger{margin-bottom:8px}
+.place-detail .delete-place{border-top:1px solid #37424f;padding-top:14px;margin-top:24px}
+.place-detail textarea{background:#151b23}
+@media(max-height:740px){nav button{padding:5px 0}.first-scene{padding:3px}.place-detail{padding:15px}}
+@media(max-width:1150px){.first-scene button{padding:5px}.first-scene{gap:3px}}
+.selected-path{flex:0 0 100%;overflow-wrap:anywhere;padding-left:2px;color:#a8c2ba}
