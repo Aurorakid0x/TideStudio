@@ -29,7 +29,7 @@ class Tide : Form {
     Tide(bool testing){
         test=testing;
         root=Path.Combine(test?Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Smoke"):Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"TideStudio");
-        Text="潮汐  ·  本地剧情工作台  1.2"; BackColor=Color.FromArgb(22,28,34);
+        Text="潮汐  ·  本地剧情工作台  1.3"; BackColor=Color.FromArgb(22,28,34);
         MinimumSize=new Size(1060,660); Size=new Size(1500,940); StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if(test){ShowInTaskbar=false;Opacity=0;}

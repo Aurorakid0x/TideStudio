@@ -1,6 +1,7 @@
 import React,{useState} from 'react'
 import {Plus,X,ArrowUp,ArrowDown,GitBranch,Settings2} from 'lucide-react'
 import {catalog,byKey,operators,group,leaf,kinds,tag,decision,condition,describe,manual,linear} from './rules'
+import {settings} from './mobile'
 import {choice,uid,label} from './model'
 import './logic.css'
 import {TraitGate} from './Traits'
@@ -56,7 +57,7 @@ export function RuleEditor({b,n,index,scope,update,done,manage}){
  const alter=fn=>update(a=>fn(a.choices[index]))
  const set=x=>c?alter(k=>{k.rule=x;k.when=''}):update(a=>a[scope]=x)
  return <div className="logic-form">
- <small>{label(n)}　/　{c?tag(n,index)+' · '+c.text:scope==='trigger'?'主动触发条件':'等待结束条件'}</small>
+ <small>{label(n)}　/　{c?tag(n,index)+' · '+c.text:scope==='pushRule'?'手机推送条件':scope==='trigger'?'主动触发条件':'等待结束条件'}</small>
  <TraitGate b={b} n={n} c={c} alter={alter} manage={manage}/>
  {fallback?<p>ELSE 在前面所有分支均未命中时执行。</p>:<>
  <h4>执行条件</h4>
@@ -87,6 +88,10 @@ export function nextBranch(a,c){
 export function switchKind(a,kind,b){
  const was=decision(a)
  a.kind=kind
+ if(kind==='phone'){
+   a.mobile??=settings()
+   if(!a.speaker&&a.mobile.channel!=='news')a.speaker=b.actors[0]?.id||''
+ }
  if(kind==='npc'&&!a.speaker)a.speaker=b.actors[0]?.id||''
  if(decision(a)&&!was){
    if(!a.choices.length){
@@ -108,6 +113,7 @@ export function KindBar({b,v,update,edit,logic,manage}){
  <button onClick={manage}>状态库</button></div>
  {!manual(v)&&<small>{help[v.kind]}</small>}
  {v.kind==='npc'&&<>
+ <label className="flex"><input type="checkbox" checked={!!v.fromChat} onChange={e=>update(a=>a.fromChat=e.target.checked)}/>优先由手机来信人决策</label>
  <label className="flex"><input type="checkbox" checked={!!v.trigger} onChange={e=>update(a=>a.trigger=e.target.checked?group():null)}/>主动触发 · 每次试玩一次</label>
  {v.trigger&&<button onClick={()=>logic('trigger')}>配置主动触发条件</button>}
  </>}

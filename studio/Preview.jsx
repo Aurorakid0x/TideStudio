@@ -4,19 +4,34 @@ import {indexPlaces} from './placeTree'
 import {StateGrid} from './Logic'
 import {catalog,byKey,condition,describe} from './rules'
 import {advance,startSession} from './sim'
+import {Handset} from './Handset'
+import {asTime,thread} from './mobile'
 import {label} from './model'
 export function Preview({b,start}){
  const [history,H]=useState(()=>[advance(b,startSession(b,start))])
  const [patch,P]=useState({})
  const [seed,S]=useState({})
+ const [phone,showPhone]=useState(false)
+ const [requiredView,resetView]=useState(0)
  const [debug,D]=useState(true)
  const s=history.at(-1)
  const n=b.nodes.find(x=>x.id===s.id)
+ const required=s.pending!=null
+ const focusPost=required?s.inbox[s.pending]:s.inbox.at(-1)
+ const focus=focusPost?thread(b.nodes.find(t=>t.id===focusPost.node),focusPost.sender):''
+ const hasPhone=b.nodes.some(a=>a.kind==='phone')
  const fields=catalog(b),map=byKey(fields),{paths}=indexPlaces(b.places)
  const end=useRef(null),log=useRef(null)
  useEffect(()=>{end.current?.scrollIntoView({block:'nearest'});if(log.current)log.current.scrollTop=log.current.scrollHeight},[history,debug])
- const step=opts=>{H([...history.slice(-59),advance(b,s,opts)]);P({})}
- const restart=(base=seed)=>{S(base);H([advance(b,startSession(b,start),{patch:base})]);P({})}
+ const step=opts=>{
+   const result=advance(b,s,opts)
+   if(opts.reply){
+     const automatic=result.inbox.slice(s.inbox.length).some(post=>b.nodes.find(a=>a.id===post.node)?.mobile.mode==='flow')
+     showPhone(automatic||(!required&&result.messages.length===s.messages.length))
+   }
+   H([...history.slice(-59),result]);P({})
+ }
+ const restart=(base=seed)=>{showPhone(false);S(base);H([advance(b,startSession(b,start),{patch:base})]);P({})}
  const dirty=Object.keys(patch).length>0
  const remaining=s.due===null?0:Math.max(0,s.due-(s.values.day*1440+s.values.hour*60+s.values.minute))
  const summary=fields.filter(f=>b.actors.some(a=>a.id===f.id)||b.vars.some(a=>a.id===f.id)||f.section==='主角特质')
@@ -24,9 +39,18 @@ export function Preview({b,start}){
  <div className="sim-top flex wrap">
  <button disabled={history.length<2} onClick={()=>{H(history.slice(0,-1));P({})}}><Undo2/>上一步</button>
  <button onClick={()=>restart()}>重玩</button><button onClick={()=>D(!debug)} disabled={dirty}>{debug?'隐藏调试':'显示调试'}</button>
+ {hasPhone&&<><button disabled={required} className={required||phone?'chosen':''} onClick={()=>showPhone(!phone)}>{required?'等待回复':phone?'返回剧情':'手机'} · {s.inbox.length}</button>
+ <button disabled={dirty} onClick={()=>step({minutes:10})}>＋10 分钟</button></>}
  <div className="grow"/><small>第 {s.values.day} 天 · {String(s.values.hour).padStart(2,'0')}:{String(s.values.minute).padStart(2,'0')} · {s.values.weather}</small>
  </div>
- <div className="sim-chat">
+ {phone||required?<div className="sim-phone">
+ {required&&<button onClick={()=>resetView(x=>x+1)}>定位待回复 · {n?.name}</button>}
+ {required&&s.inbox[s.pending].locks.every(Boolean)&&<small className="danger">没有可用的回复，请调整状态或回退。</small>}
+ <Handset key={requiredView} b={b} posts={s.inbox} time={asTime(s.values)} focus={focus} disabled={dirty} reply={reply=>step({reply})}/>
+ {required&&<button onClick={()=>showPhone(!phone)}>{phone?'收起记录':'查看剧情记录'}</button>}
+ {required&&phone&&<div>{s.messages.slice(-5).map((x,i)=><p key={i}>{x.text}</p>)}</div>}
+ </div>:<div className="sim-chat">
+ {hasPhone&&s.inbox.length>0&&<button className="mobile-banner" onClick={()=>showPhone(true)}>手机 · 最新消息　{b.nodes.find(t=>t.id===s.inbox.at(-1).node).line.slice(0,30)}</button>}
  {s.messages.map((m,i)=>{
  if(m.type!=='speech')return <div key={i} className={'msg '+m.type}>{m.text}</div>
  const v=b.nodes.find(a=>a.id===m.node)
@@ -36,7 +60,7 @@ export function Preview({b,start}){
  {n?.choices.map((c,i)=>s.locks[i]&&c.hidden?null:<button className="option" key={c.id} disabled={s.locks[i]||dirty} onClick={()=>step({pick:i})}>{c.text||'继续'}{s.locks[i]&&' · '+(c.why||'需要 '+describe(condition(c),map))}</button>)}
  {!n?.choices.length?(s.stack.length?<button onClick={()=>step({resume:true})}>返回原剧情</button>:<p>本次剧情结束</p>):s.locks.every(Boolean)&&<p className="danger">所有选项都被锁定，请回退或修改状态。</p>}</>}
  {dirty&&<p>有临时改动，请先应用或重新演算。</p>}
- <div ref={end}/></div>
+ <div ref={end}/></div>}
  {debug&&<div className="sim-side">
  <b>实时状态</b><small>　只影响本次试玩</small>
  <div className="sim-stats">{summary.map(f=><span key={f.id}>{f.name} <em>{s.values[f.id]}</em></span>)}</div>

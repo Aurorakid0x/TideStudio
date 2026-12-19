@@ -1,3 +1,4 @@
+import {personalities,verifyMobile,info,phoneIssues} from './mobile'
 import {catalog,byKey,kinds,manual,tag,condition,describe,effectLabel,verifyRules,warnings} from './rules'
 import {indexPlaces,makePath} from './placeTree'
 const example={nodes:[
@@ -17,7 +18,7 @@ export const book=(title='未命名故事')=>{
  const chapter={id:uid(),name:'第一章',scene:'',kind:'主线'}
  const first=node(chapter.id)
  first.name='开场'
- return {format:'Tide/1',id:uid(),title,world:'',places:[],traits:[],actors:[],vars:[],chapters:[chapter],nodes:[first],start:first.id}
+ return {format:'Tide/1',id:uid(),title,world:'',places:[],personalities:personalities(),groups:[],traits:[],actors:[],vars:[],chapters:[chapter],nodes:[first],start:first.id}
 }
 export const sample=()=>{
  const b=book('示例 · 雨夜借水')
@@ -74,7 +75,7 @@ export function doorSample(){
 export const label=n=>n?.name||n?.line.slice(0,14)||'未命名节点'
 export const stats=b=>[...b.actors.map(a=>({...a,name:a.name+' · 好感'})),...b.vars]
 export const inspect=b=>{
- const errors=[], seen=new Set([b.start,...b.nodes.filter(n=>n.kind==='npc'&&n.trigger).map(n=>n.id)]),exits=new Set(),byId=new Map(b.nodes.map(n=>[n.id,n]))
+ const errors=[], seen=new Set([b.start,...b.nodes.filter(n=>n.kind==='npc'&&n.trigger||n.kind==='phone'&&n.mobile.mode!=='flow').map(n=>n.id)]),exits=new Set(),byId=new Map(b.nodes.map(n=>[n.id,n]))
  for(const id of seen)for(const c of byId.get(id)?.choices||[])if(c.to)seen.add(c.to)
  const rev=new Map()
  for(const n of b.nodes){
@@ -87,6 +88,7 @@ export const inspect=b=>{
  if(!seen.has(n.id))warn('从开场无法到达')
  if(!exits.has(n.id))warn('这条路线没有结束出口')
  warnings(n,warn)
+ phoneIssues(b,n).forEach(warn)
  if(manual(n)&&!n.line.trim()&&!n.stage.trim())warn('还没有台词或动作')
  if(manual(n)&&n.choices.length&&n.choices.every(condition))warn('所有选项都有条件，建议增加保底选项')
  for(const c of n.choices){
@@ -113,6 +115,7 @@ export function validate(b){
  ids.add(a.id)
  }
  const tree=indexPlaces(b.places)
+ verifyMobile(b)
  const keys=new Set(catalog(b).map(s=>s.id))
  if(!b.nodes.some(n=>n.id===b.start)||!b.chapters.every(h=>str(h.name,h.scene,h.kind)&&b.nodes.some(v=>v.chapter===h.id))||!b.actors.every(a=>str(a.name,a.bio))||!stats(b).every(s=>str(s.name)&&num(s.initial)))throw Error('作品档案不完整')
  for(const n of b.nodes){
@@ -127,5 +130,5 @@ export function validate(b){
 export function script(b){
  const {paths,ordered}=indexPlaces(b.places)
  const name=id=>label(b.nodes.find(n=>n.id===id)),fields=byKey(catalog(b))
- return [b.title,b.world,'开场 · '+name(b.start),...b.actors.map(a=>a.name+'（初始好感 '+a.initial+'） '+a.bio),...b.traits.map(v=>'主角特质 · '+v.name+' = '+v.initial+' '+v.note),...b.vars.map(v=>v.name+' = '+v.initial),...ordered.filter(p=>p.notes).map(p=>'地点 · '+paths.get(p.id)+'　'+p.notes),...b.chapters.flatMap(h=>['','【'+h.kind+'】'+h.name,h.scene,...b.nodes.filter(n=>n.chapter===h.id).flatMap(n=>['','■ '+label(n)+' · '+(kinds[n.kind]||'对话'),...(n.trigger?['主动触发 '+describe(n.trigger,fields)]:[]),...(n.kind==='wait'?['等待 '+(n.until?describe(n.until,fields):(n.minutes??10)+' 分钟')]:[]),...(n.kind==='event'?['触发 '+(fields.get(n.eventId)?.name||'未设置')]:[]),...(n.place?['场景地点 · '+paths.get(n.place)]:[]),n.stage,'【'+(b.actors.find(a=>a.id===n.speaker)?.name||'旁白')+'】'+n.mood+'　'+n.line,...n.cues.map(t=>t.time+'s · '+t.kind+' '+t.name+'（'+t.duration+'s）'),...n.choices.map((c,i)=>' → '+tag(n,i)+' '+c.text+'　'+(condition(c)?describe(condition(c),fields)+(c.hidden?'〔不满足时隐藏〕':'')+'　':'')+c.effects.map(e=>effectLabel(e,fields)).join(' ')+'　进入 '+(c.to?name(c.to):'结束'))])])].join('\r\n')
+ return [b.title,b.world,'开场 · '+name(b.start),...b.actors.map(a=>a.name+'（初始好感 '+a.initial+'） '+a.bio),...b.actors.map(a=>a.name+' · '+b.personalities.map(t=>t.name+' '+(b.defaults?.[a.id+'.personality.'+t.id]??0)).join(' / ')),...b.traits.map(v=>'主角特质 · '+v.name+' = '+v.initial+' '+v.note),...b.vars.map(v=>v.name+' = '+v.initial),...ordered.filter(p=>p.notes).map(p=>'地点 · '+paths.get(p.id)+'　'+p.notes),...b.chapters.flatMap(h=>['','【'+h.kind+'】'+h.name,h.scene,...b.nodes.filter(n=>n.chapter===h.id).flatMap(n=>['','■ '+label(n)+' · '+(kinds[n.kind]||'对话'),...(n.kind==='phone'?[info(b,n),...(n.pushRule?['推送条件 '+describe(n.pushRule,fields)]:[])]:[]),...(n.fromChat&&n.kind==='npc'?['优先由来信人决策']:[]),...(n.trigger?['主动触发 '+describe(n.trigger,fields)]:[]),...(n.kind==='wait'?['等待 '+(n.until?describe(n.until,fields):(n.minutes??10)+' 分钟')]:[]),...(n.kind==='event'?['触发 '+(fields.get(n.eventId)?.name||'未设置')]:[]),...(n.place?['场景地点 · '+paths.get(n.place)]:[]),n.stage,'【'+(b.actors.find(a=>a.id===n.speaker)?.name||'旁白')+'】'+n.mood+'　'+n.line,...n.cues.map(t=>t.time+'s · '+t.kind+' '+t.name+'（'+t.duration+'s）'),...n.choices.map((c,i)=>' → '+tag(n,i)+' '+c.text+'　'+(condition(c)?describe(condition(c),fields)+(c.hidden?'〔不满足时隐藏〕':'')+'　':'')+c.effects.map(e=>effectLabel(e,fields)).join(' ')+'　进入 '+(c.to?name(c.to):'结束'))])])].join('\r\n')
 }

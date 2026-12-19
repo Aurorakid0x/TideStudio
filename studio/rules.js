@@ -1,11 +1,12 @@
+import {personalityKey} from './mobile'
 import {indexPlaces} from './placeTree'
 
 export const kinds = {
-  talk:'对话', player:'玩家选择', condition:'条件判断', npc:'NPC 决策',
+  phone:'手机消息', talk:'对话', player:'玩家选择', condition:'条件判断', npc:'NPC 决策',
   event:'事件触发', change:'状态修改', action:'动作演出', random:'随机分支', wait:'等待'
 }
 export const decision = n => ['condition','npc'].includes(n.kind)
-export const manual = n => !n.kind || ['talk','player'].includes(n.kind)
+export const manual = n => !n.kind || ['talk','player','phone'].includes(n.kind)
 export const linear = n => !manual(n) && !decision(n) && n.kind!=='random'
 export const operators=['≥','>','=','≠','<','≤']
 export const group=(items=[],join='all')=>({join,items})
@@ -21,6 +22,7 @@ export function catalog(b) {
   const yes={0:'否',1:'是'}
   const list=values=>Object.fromEntries(values.map(s=>[s,s]))
   for(const a of b.actors) add(a.id,'关系',a.name+' · 好感',a.initial)
+  for(const t of b.personalities)add(personalityKey('self',t.id),'当前决策人性格','当前决策人 · '+t.name,0,null,true)
   for(const t of b.traits)add(t.id,'主角特质',t.name,t.initial)
   for(const v of b.vars) {
     const owner=b.actors.find(a=>a.id===v.owner)
@@ -43,6 +45,7 @@ export function catalog(b) {
   for(const name of ['持有武器','穿防护服','外观可疑','携带药品'])add('player.'+name,'玩家',name,0,yes)
   for(const a of b.actors){
     const f=(key,cat,title,val,opts,readonly)=>add(a.id+'.'+key,cat,a.name+' · '+title,val,opts,readonly)
+    for(const t of b.personalities)add(personalityKey(a.id,t.id),'NPC 性格',a.name+' · '+t.name)
     for(const name of ['信任','敌意','恐惧','依赖'])f(name,'关系',name)
     for(const name of ['饥饿','口渴','健康'])f(name,'NPC 状态',name,name==='健康'?100:0)
     for(const name of ['受伤','生病','死亡','在家','认识玩家'])f(name,'NPC 状态',name,0,yes)
@@ -102,6 +105,7 @@ export function verifyRules(b){
   }
   for(const n of b.nodes){
     if(n.kind!==undefined&&!Object.hasOwn(kinds,n.kind))fail()
+    if(n.pushRule)verify(n.pushRule)
     if(n.trigger)verify(n.trigger)
     if(n.until)verify(n.until)
     if(n.minutes!==undefined&&(!Number.isFinite(n.minutes)||n.minutes<0))fail()
@@ -119,7 +123,7 @@ export function verifyRules(b){
 }
 export function usesPlace(b,id){
   const refs=r=>r?.items?r.items.some(refs):r?.value===id
-  return Object.values(b.defaults||{}).includes(id)||b.nodes.some(n=>refs(n.trigger)||refs(n.until)||n.choices.some(c=>refs(c.rule)||c.effects.some(e=>e.set===id)))
+  return Object.values(b.defaults||{}).includes(id)||b.nodes.some(n=>refs(n.pushRule)||refs(n.trigger)||refs(n.until)||n.choices.some(c=>refs(c.rule)||c.effects.some(e=>e.set===id)))
 }
 export function warnings(n,warn){
   const check=r=>{
@@ -136,12 +140,12 @@ export function warnings(n,warn){
     }
     r.items.forEach(check)
   }
-  if(n.kind==='npc'&&!n.speaker)warn('未指定决策人物')
+  if(n.kind==='npc'&&!n.speaker&&!n.fromChat)warn('未指定决策人物')
   if(n.kind==='event'&&!n.eventId)warn('请绑定一个剧情事件')
   if(n.kind==='random'&&!n.choices.some(c=>(c.weight??1)>0))warn('随机分支需要正权重')
   if(decision(n)&&n.choices.length<2)warn('至少需要 IF 和 ELSE 两条分支')
   if(linear(n)&&n.choices.length!==1)warn('此类节点只应有一个出口')
-  check(n.trigger);check(n.until)
+  check(n.pushRule);check(n.trigger);check(n.until)
   for(const [i,c] of n.choices.entries()){
     const rule=condition(c)
     if(decision(n)&&i<n.choices.length-1&&!rule)warn('IF 未设置条件，不会命中')

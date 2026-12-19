@@ -3,12 +3,14 @@ import {ReactFlow,Background,Handle,Position,applyNodeChanges,Controls,MarkerTyp
 import {kinds,tag,linear,manual,condition,decision} from './rules'
 import {MapPin,Flag,MessageCircle,Plus,GitBranch} from 'lucide-react'
 import {label} from './model'
+import {channels,schedules,subject} from './mobile'
 export const speaker=(b,n)=>b.actors.find(a=>a.id===n.speaker)?.name||'旁白'
 export const colors=['#66ddbc','#e9b66c','#f28d97','#a998fa','#83b7ff']
 function Card({data:{b,n,active,branch,path}}){
  return <div className={'card '+(active?'sel ':'')+(n.kind||'talk')} style={{'--accent':'#6ae0bf'}}>
  <Handle type="target" position={Position.Left}/>
- <div className="ct"><span>{n.id===b.start?<Flag/>:manual(n)?<MessageCircle/>:<GitBranch/>}<b>{label(n)}</b></span><small>{manual(n)&&n.kind!=='player'?speaker(b,n):kinds[n.kind]}</small></div>
+ <div className="ct"><span>{n.id===b.start?<Flag/>:manual(n)?<MessageCircle/>:<GitBranch/>}<b>{label(n)}</b></span><small>{n.kind==='phone'?channels[n.mobile.channel]:manual(n)&&n.kind!=='player'?speaker(b,n):kinds[n.kind]}</small></div>
+ {n.kind==='phone'&&<div className="spot">{subject(b,n)} · {schedules[n.mobile.mode]}</div>}
  {path&&<div className="spot" title={path}><MapPin/>{path.split(' / ').at(-1)}</div>}
  {(manual(n)||n.line||n.stage)&&<p>{n.line||n.stage||'在剧本中输入台词…'}</p>}
  {n.trigger&&n.kind==='npc'&&<div className="spot">主动触发</div>}
