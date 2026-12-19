@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useRef} from 'react'
 import {MapPin, ChevronDown, ChevronRight, Plus, Folder, Search, Trash2, ArrowRight, Pencil, Check} from 'lucide-react'
 import {uid, label} from './model'
+import {usesPlace} from './rules'
 import {makePath} from './placeTree'
 import './places.css'
 
@@ -15,6 +16,7 @@ export function Places({b, n, tree, edit, go}) {
   const [error, fail] = useState('')
   const active = byId.get(selected)
   const refs = b.nodes.filter(v => v.place === selected)
+  const inLogic = selected && usesPlace(b,selected)
   const hasChildren = children.has(selected)
   const creating = mode === 'root' || mode === 'child'
   const visible = useRef(null)
@@ -113,8 +115,8 @@ export function Places({b, n, tree, edit, go}) {
             const next=active.parent||ordered.find(p=>p.id!==selected)?.id||''
             search('');open(next,next?'':'root')
           }}>确认删除</button><button onClick={()=>open(selected)}>取消</button></>:<>
-            <button disabled={hasChildren||!!refs.length} onClick={()=>show('remove')}><Trash2/>删除地点</button>
-            {(hasChildren||!!refs.length)&&<small>先移走子地点并解除节点引用，再删除。</small>}
+            <button disabled={hasChildren||!!refs.length||!!inLogic} onClick={()=>show('remove')}><Trash2/>删除地点</button>
+            {inLogic&&<small>请先解除条件或状态中的地点引用。</small>}{(hasChildren||!!refs.length)&&<small>先移走子地点并解除节点引用，再删除。</small>}
           </>}
         </div>
       </>}

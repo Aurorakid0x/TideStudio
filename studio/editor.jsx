@@ -3,12 +3,16 @@ import {createRoot} from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import '../style.css'
 import './desk.css'
+import {RuleEditor, StateLibrary, KindBar, RouteTools, nextBranch} from './Logic'
+import {Traits} from './Traits'
+import {Preview} from './Preview'
+import {catalog,byKey,manual,linear,decision,tag,condition} from './rules'
 import {Places} from './Places'
 import {indexPlaces} from './placeTree'
 import {MapPin,Waves,Play,Save,Plus,X,FolderOpen,Undo2,Redo2,BookOpen,Users,Map as MapIcon,Workflow,Clapperboard,CheckCheck,Flag,GitFork,Settings2,Trash2,ArrowRight,Library,ShieldCheck,Sparkles,Zap,ChevronDown,Clipboard,Download,MessageCircle,CornerDownRight} from 'lucide-react'
-import {uid,book,node,choice,label,stats,inspect,sample,script,validate} from './model'
+import {uid,book,node,choice,label,stats,inspect,sample,doorSample,script,validate} from './model'
 import {City} from './City'
-import {Board,Num,Test,speaker,colors} from './views'
+import {Board,Num,speaker,colors} from './views'
 const host=window.chrome?.webview,lib=new Map(),root=createRoot(document.getElementById('root'))
 let rev=0,bad=0,smoke=false
 const send=msg=>host.postMessage(msg)
@@ -36,6 +40,11 @@ function Desk({initial}){
  const errors=React.useMemo(()=>inspect(b),[b])
  const tree=React.useMemo(()=>indexPlaces(b.places),[b])
  const fields=stats(b)
+ const map=byKey(catalog(b))
+ const [ruleIndex,setIndex]=state(-1),[scope,setScope]=state('')
+ function configure(v,i=-1,field=''){
+   F(v.id);setIndex(i);setScope(field);M('条件与结果')
+ }
  function goToNode(x, writeLine=false){
    M('');Q('');select(x)
    if(mode==='节点')V('双栏')
@@ -108,6 +117,10 @@ function Desk({initial}){
  const setChapter=(key,value)=>edit(d=>d.chapters.find(a=>a.id===h.id)[key]=value)
  function branch(from,ci,loose=false){
  const source=b.nodes.find(a=>a.id===from)
+ if(!loose&&ci==null&&linear(source)){
+   if(source.choices[0]?.to){goToNode(source.choices[0].to);return}
+   if(source.choices.length)ci=0
+ }
  let target=node(source.chapter,loose?source.x:source.x+365,source.y+(loose?290:0))
  target.speaker=source.speaker
  if(!loose)target.place=source.place
@@ -115,7 +128,7 @@ function Desk({initial}){
  edit(d=>{
  const item=d.nodes.find(a=>a.id===from)
  if(!loose){
- if(ci==null)item.choices.push(choice(target.id,item.choices.length?'新选项':'继续'))
+ if(ci==null)nextBranch(item,choice(target.id,decision(item)?'新判断':item.choices.length?'新选项':'继续'))
  else item.choices[ci].to=target.id
  }
  d.nodes.push(target)
@@ -135,12 +148,13 @@ function Desk({initial}){
  }
  const who=b.actors[which]||b.actors[0]
  const changeActor=fn=>edit(d=>fn(d.actors.find(a=>a.id===who.id)))
- const nav=[['作品库',Library],['剧情',Workflow],['地点',MapPin],['世界',MapIcon],['人物',Users],['章节',BookOpen],['变量',Zap],['演出',Clapperboard],['写作助手',Sparkles]]
+ const nav=[['作品库',Library],['剧情',Workflow],['地点',MapPin],['世界',MapIcon],['人物',Users],['主角特质',Sparkles],['章节',BookOpen],['状态库',Settings2],['变量',Zap],['演出',Clapperboard],['写作助手',Sparkles]]
  const tracks=n.cues, duration=Math.max(8,...tracks.map(t=>t.time+t.duration))
  function write(v){
  const update=fn=>mod(fn,v.id)
  return <div key={v.id} className={'passage '+(n.id===v.id?'selected':'')} onFocus={()=>F(v.id)}>
  <div className="flex"><input className="nodename" placeholder="节点标题" value={v.name} onChange={e=>update(a=>a.name=e.target.value)}/><button title="设为全篇开场" className={b.start===v.id?'mint':''} onClick={()=>edit(d=>d.start=v.id)}><Flag/></button><button title="删除节点" disabled={chapter.length===1} onClick={()=>{F(v.id);M('删除节点')}}><Trash2/></button></div>
+ <KindBar b={b} v={v} edit={edit} update={update} logic={field=>configure(v,-1,field)} manage={()=>M('状态库')}/>
  <div className="place-picker">
  <MapPin/><span>场景地点</span>
  {tree.ordered.length>0&&<select aria-label="场景地点" title={tree.paths.get(v.place)} value={v.place} onChange={e=>update(a=>a.place=e.target.value)}>
@@ -149,23 +163,27 @@ function Desk({initial}){
  {v.place&&<small className="selected-path">{tree.paths.get(v.place)}</small>}
  </div>
  <div className="speaker"><select aria-label="说话人" value={v.speaker} onChange={e=>update(a=>a.speaker=e.target.value)}><option value="">旁白</option>{b.actors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button title="添加人物" onClick={actor}><Plus/></button><input value={v.mood} placeholder="表情 / 语气" onChange={e=>update(a=>a.mood=e.target.value)}/></div>
- <textarea className="speech" id={'line_'+v.id} placeholder="从这里开始写台词或旁白…" value={v.line} rows={Math.min(16,Math.max(3,v.line.split('\n').length+Math.ceil(v.line.length/(mode==='剧本'?52:19))))} onChange={e=>update(a=>a.line=e.target.value)}/>
+ <textarea className="speech" id={'line_'+v.id} placeholder={manual(v)?'从这里开始写台词或旁白…':'执行时展示的说明（可留空）'} value={v.line} rows={Math.min(16,Math.max(3,v.line.split('\n').length+Math.ceil(v.line.length/(mode==='剧本'?52:19))))} onChange={e=>update(a=>a.line=e.target.value)}/>
  <textarea className="stage" rows={1} placeholder="动作、走位、场景调度…" value={v.stage} onChange={e=>update(a=>a.stage=e.target.value)}/>
- <div className="heading"><GitFork/>玩家选项 <small>{v.choices.length||'无 · 到此结束'}</small><div className="grow"/><button onClick={()=>update(a=>a.choices.push(choice()))}><Plus/>选项</button></div>
+ <div className="heading"><GitFork/>{manual(v)?'玩家选项':decision(v)?'依次判断':linear(v)?'执行后':'抽取分支'} <small>{v.choices.length||'无 · 到此结束'}</small><div className="grow"/>{!linear(v)&&<button onClick={()=>update(a=>nextBranch(a,choice('',decision(a)?'新判断':'')))}><Plus/>{decision(v)?'ELSE IF':'选项'}</button>}</div>
  {v.choices.map((c,i)=>{
  const alter=fn=>update(a=>fn(a.choices[i]))
  return <div key={c.id} className="choice" style={{'--accent':colors[i%5]}}>
- <div className="flex"><b>{String(i+1).padStart(2,'0')}</b><textarea rows={Math.max(1,Math.ceil(c.text.length/14))} aria-label="选项文本" placeholder="玩家会怎么回答？" value={c.text} onChange={e=>alter(k=>k.text=e.target.value)}/><button title="移除选项" onClick={()=>update(a=>a.choices.splice(i,1))}><X/></button></div>
+ <div className="flex"><b>{tag(v,i)}</b><textarea rows={Math.max(1,Math.ceil(c.text.length/14))} aria-label="选项文本" placeholder={manual(v)?'玩家会怎么回答？':'填写分支名称'} value={c.text} onChange={e=>alter(k=>k.text=e.target.value)}/><button disabled={linear(v)||decision(v)&&(i===v.choices.length-1||v.choices.length===2)} title="移除选项" onClick={()=>update(a=>a.choices.splice(i,1))}><X/></button></div>
  <div className="flex"><CornerDownRight/><select aria-label="选项去向" className="grow" value={c.to} onChange={e=>alter(k=>k.to=e.target.value)}><option value="">结束剧情</option>{b.chapters.map(g=><optgroup key={g.id} label={g.name}>{b.nodes.filter(a=>a.chapter===g.id).map((a,j)=><option key={a.id} value={a.id}>{j+1} · {label(a)}</option>)}</optgroup>)}</select>{c.to?<button title="跳转目标" onClick={()=>{select(c.to);document.getElementById('line_'+c.to)?.scrollIntoView({block:'center'})}}><ArrowRight/></button>:<button onClick={()=>branch(v.id,i)}>接新节点</button>}</div>
+ {manual(v)&&<button className="trait-link" onClick={()=>configure(v,i)}>特质门槛{condition(c)&&c.hidden?' · 不满足时隐藏':''}</button>}
+ {!manual(v)||c.rule||c.effects.some(e=>e.set!==undefined||!fields.some(f=>f.id===e.key))?
+ <RouteTools n={v} c={c} i={i} update={update} logic={()=>configure(v,i)} fields={map}/>:
  <details><summary><Settings2/>条件与结果 {c.when?'· 有门槛 ':''}{c.effects.map((a,j)=><em key={j}>{fields.find(m=>m.id===a.key)?.name} {a.delta>0?'+':''}{a.delta}</em>)}</summary>
+ <button className="mint" onClick={()=>configure(v,i)}>高级条件与结果 · AND / OR / NOT</button>
  {!fields.length?<button onClick={()=>M('变量')}>创建数值变量</button>:<>
  <div className="flex"><select className="grow" value={c.when} onChange={e=>alter(k=>k.when=e.target.value)}><option value="">无条件</option>{fields.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
  {c.when&&<><select value={c.op} onChange={e=>alter(k=>k.op=e.target.value)}>{['≥','≤','='].map(o=><option key={o}>{o}</option>)}</select><Num value={c.limit} onChange={s=>alter(k=>k.limit=s)}/></>}</div>
  {c.when&&<input className="wide" placeholder="不可选时提示" value={c.why} onChange={e=>alter(k=>k.why=e.target.value)}/>}
  {c.effects.map((a,j)=><div key={j} className="flex"><select className="grow" value={a.key} onChange={e=>alter(k=>k.effects[j].key=e.target.value)}>{fields.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>增减<Num value={a.delta} onChange={s=>alter(k=>k.effects[j].delta=s)}/><button onClick={()=>alter(k=>k.effects.splice(j,1))}><X/></button></div>)}
  <button onClick={()=>alter(k=>k.effects.push({key:fields[0].id,delta:1}))}><Plus/>数值变化</button></>}
- </details></div>})}
- <button className="wide add" onClick={()=>branch(v.id)}><Plus/>续写分支 <small>Ctrl ↵</small></button>
+ </details>}</div>})}
+ <button className="wide add" onClick={()=>branch(v.id)}><Plus/>{decision(v)?'新增判断并续写':linear(v)?v.choices[0]?.to?'前往下一段':'连接下一段':'续写分支'} <small>Ctrl ↵</small></button>
  </div>
  }
  const writer=<div className="script"><div className="tabs"><MessageCircle/>剧本编辑<div className="grow"/><button onClick={()=>run(n.id)}><Play/>从此试玩</button></div><div className="scroll" key={mode==='剧本'?h.id:n.id}>{mode==='剧本'?chapter.map(write):write(n)}</div></div>
@@ -193,16 +211,19 @@ function Desk({initial}){
  const f=e.target.files[0];e.target.value='';if(!f)return
  try{const d=validate(JSON.parse(await f.text()));d.id=uid();d.title+=' · 恢复副本';d.updated=Date.now();open(d)}catch(ex){E('无法打开文件。'+ex.message)}
  }}/>
- {(modal||err)&&<div className="mask" onMouseDown={e=>{if(e.target===e.currentTarget){M('');E('')}}}><div className={'modal '+(modal==='地点'?'locations':'')} role="dialog"><div className="flex"><h2>{err?'提示':modal==='地点'?'场景地点':modal}</h2><div className="grow"/><button aria-label="关闭" onClick={()=>{M('');E('')}}><X/></button></div>
+ {(modal||err)&&<div className="mask" onMouseDown={e=>{if(e.target===e.currentTarget){M('');E('')}}}><div className={'modal '+(modal==='地点'?'locations':modal==='试玩'?'simulation':modal==='条件与结果'?'logic-wide':'')} role="dialog"><div className="flex"><h2>{err?'提示':modal==='地点'?'场景地点':modal}</h2><div className="grow"/><button aria-label="关闭" onClick={()=>{M('');E('')}}><X/></button></div>
  {err?<p>{err}</p>:<>
  {modal==='新建作品'&&<form onSubmit={e=>{e.preventDefault();open(book(newName.trim()||'未命名故事'))}}><input autoFocus className="wide" placeholder="作品名称" value={newName} onChange={e=>N(e.target.value)}/><p>从一章、一段开场开始。原作品保存在作品库中。</p><button className="primary">开始写作</button></form>}
- {modal==='作品库'&&<><div className="flex wrap"><button className="primary" onClick={()=>{N('');M('新建作品')}}>新建作品</button><button onClick={()=>file.current.click()}>导入备份</button><button onClick={()=>open(sample())}>打开借水示例</button>{host&&<button onClick={()=>send('folder')}><FolderOpen/>目录</button>}</div>
+ {modal==='作品库'&&<><div className="flex wrap"><button className="primary" onClick={()=>{N('');M('新建作品')}}>新建作品</button><button onClick={()=>file.current.click()}>导入备份</button><button onClick={()=>open(doorSample())}>NPC 决策示例</button><button onClick={()=>open(sample())}>打开借水示例</button>{host&&<button onClick={()=>send('folder')}><FolderOpen/>目录</button>}</div>
  <p>每部作品独立保存。导入时创建副本，不会覆盖原件。</p>
  {[...lib.values()].sort((a,z)=>(z.updated||0)-(a.updated||0)).map(v=><button className="option" key={v.id} onClick={()=>v.id===b.id?M(''):open(v)}>{v.title||'未命名'}{v.id===b.id?' · 当前':''}<small>{v.nodes.length} 节点　{v.updated?new Date(v.updated).toLocaleString():''}</small></button>)}</>}
  {modal==='保存与导出'&&<><h3>{b.title} · {status}</h3><p>自动保存到「文档 / TideStudio」，每小时首次覆盖时保留上一版到 History。可从作品库导入备份。导出的作品文件含分支、人物和演出，纯文本用于阅读。</p><div className="flex wrap"><button onClick={()=>{flush();M('')}}>立即保存</button><button className="primary" onClick={()=>output(false)}>另存完整备份</button><button onClick={()=>output(true)}>导出剧本 TXT</button>{host&&<button onClick={()=>send('folder')}>作品目录</button>}</div></>}
- {modal==='试玩'&&<Test b={b} start={origin}/>}
+ {modal==='主角特质'&&<Traits b={b} edit={edit}/>}
+ {modal==='状态库'&&<StateLibrary b={b} edit={edit} variables={()=>M('变量')}/>}
+ {modal==='条件与结果'&&<RuleEditor b={b} n={n} index={ruleIndex} scope={scope} manage={()=>M('主角特质')} update={mod} done={()=>M('')}/>}
+ {modal==='试玩'&&<Preview b={b} start={origin}/>}
  {modal==='删除节点'&&<><p>删除「{label(n)}」后，指向它的选项会改为结束。若它是开场，本章另一节点将接替开场。可撤销。</p><button onClick={()=>{const other=chapter.find(a=>a.id!==n.id);edit(d=>{d.nodes=d.nodes.filter(a=>a.id!==n.id);for(const v of d.nodes)for(const c of v.choices)if(c.to===n.id)c.to='';if(d.start===n.id)d.start=other.id});select(other.id);M('')}}>确认删除</button></>}
- {modal==='检查'&&<><p>检查结构、空文案、无出口循环和重复数值修改。实际条件组合请结合试玩确认。</p>{!errors.length&&<em>基础检查通过</em>}{errors.map(({id,msg},i)=><button className="option" key={i} onClick={()=>{select(id);V('双栏');M('')}}>{label(b.nodes.find(v=>v.id===id))} · {msg}<ArrowRight/></button>)}</>}
+ {modal==='检查'&&<><p>检查结构、空条件、冲突门槛和重复赋值。复杂分支请结合试玩确认。</p>{!errors.length&&<em>基础检查通过</em>}{errors.map(({id,msg},i)=><button className="option" key={i} onClick={()=>{select(id);V('双栏');M('')}}>{label(b.nodes.find(v=>v.id===id))} · {msg}<ArrowRight/></button>)}</>}
  {modal==='地点'&&<Places b={b} n={n} tree={tree} edit={edit} go={goToNode}/>}
  {modal==='世界'&&<><div className="banner"><City/></div><h4>世界观 · 全篇</h4><textarea rows={4} value={b.world} onChange={e=>edit(d=>d.world=e.target.value)}/><h4>{h.name} · 章节环境与时间备注</h4><textarea rows={3} value={h.scene} onChange={e=>setChapter('scene',e.target.value)}/><button onClick={()=>M('地点')}><MapPin/>管理场景地点</button></>}
  {modal==='章节'&&<><div className="flex wrap">{b.chapters.map(v=><button key={v.id} className={v.id===h.id?'chosen':''} onClick={()=>select(b.nodes.find(a=>a.chapter===v.id).id)}>{v.name||'无标题'}</button>)}</div>
@@ -212,8 +233,10 @@ function Desk({initial}){
  {modal==='人物'&&<><div className="flex wrap">{b.actors.map((a,i)=><button key={a.id} className={a.id===who.id?'chosen':''} onClick={()=>W(i)}>{a.name||'未命名'}</button>)}<button onClick={actor}><Plus/>新建人物</button></div>
  {who&&<><h4>姓名和初始关系</h4><div className="flex"><input className="grow" value={who.name} onChange={e=>changeActor(a=>a.name=e.target.value)}/>玩家 → 好感 <Num value={who.initial} onChange={s=>changeActor(a=>a.initial=s)}/></div>
  <h4>人物小传、关系与说话习惯</h4><textarea rows={5} value={who.bio} onChange={e=>changeActor(a=>a.bio=e.target.value)}/><button className="primary" onClick={()=>{mod(a=>a.speaker=who.id);M('')}}>设为当前说话人</button></>}</>}
- {modal==='变量'&&<><p>用数值表示库存、任务进度和事件状态。事件标记可用 0 表示未发生，1 表示已发生。玩家好感从人物档案读取。</p>
- {b.vars.map((a,i)=><div key={a.id} className="flex field"><input className="grow" value={a.name} onChange={e=>edit(d=>d.vars[i].name=e.target.value)}/>初始值 <Num value={a.initial} onChange={s=>edit(d=>d.vars[i].initial=s)}/></div>)}
+ {modal==='变量'&&<><p>可按类别添加物品、任务或记忆。0 表示没有，1 表示已有。事件发生后可判断已过分钟，未发生时为 -1。</p>
+ {b.vars.map((a,i)=><div key={a.id} className="flex field wrap"><select aria-label="变量类别" value={a.scope||'自定义'} disabled={b.nodes.some(t=>t.eventId===a.id)||JSON.stringify(b.nodes).includes(a.id+'.elapsed')} onChange={e=>edit(d=>d.vars[i].scope=e.target.value)}>{['自定义','NPC 记忆','NPC 物资','玩家物品','剧情事件','任务'].map(t=><option key={t}>{t}</option>)}</select>
+ <select aria-label="变量所属人物" value={a.owner||''} onChange={e=>edit(d=>d.vars[i].owner=e.target.value)}><option value="">全局</option>{b.actors.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+ <input className="grow" value={a.name} onChange={e=>edit(d=>d.vars[i].name=e.target.value)}/>初始值 <Num value={a.initial} onChange={s=>edit(d=>d.vars[i].initial=s)}/></div>)}
  <button onClick={()=>edit(d=>d.vars.push({id:uid(),name:'变量 '+(d.vars.length+1),initial:0}))}><Plus/>新建变量</button></>}
  {modal==='演出'&&<><p>「{label(n)}」的分镜草稿。每段独立设置开始秒数和持续秒数。</p>
  {tracks.map((a,i)=><div key={i} className="flex field"><select value={a.kind} onChange={e=>mod(v=>v.cues[i].kind=e.target.value)}>{['镜头','动作','声音','表情','走位'].map(o=><option key={o}>{o}</option>)}</select><input className="grow" value={a.name} onChange={e=>mod(v=>v.cues[i].name=e.target.value)}/>起 <Num key={'a'+i} value={a.time} onChange={s=>mod(v=>v.cues[i].time=Math.max(0,s))}/>长 <Num key={'b'+i} value={a.duration} onChange={s=>mod(v=>v.cues[i].duration=Math.max(1,s))}/><button onClick={()=>mod(v=>v.cues.splice(i,1))}><X/></button></div>)}

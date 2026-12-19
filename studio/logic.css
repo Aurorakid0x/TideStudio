@@ -1,0 +1,63 @@
+.kind-bar{margin:5px 0 10px;padding:9px;background:#212d35;border-radius:7px}
+.kind-bar>small,.route-tools>small{display:block;line-height:1.7;margin:6px 0;overflow-wrap:anywhere}
+.kind-bar button,.route-tools button,.kind-bar svg,.rulebox button{color:var(--mint);font-size:12px}
+.kind-bar label{font-size:12px;cursor:pointer}
+.kind-bar input[type=checkbox]{width:auto;accent-color:var(--mint)}
+.kind-bar input[type=number],.route-tools input{width:80px}
+.route-tools{margin-top:8px;border-top:1px solid var(--line)}
+.choice .route-tools button{color:var(--accent)}
+.choice .flex b{white-space:nowrap}
+.card.npc,.card.condition{background:#282833;border-color:#967441}
+.card.npc .ct span,.card.condition .ct span{color:#ffce81}
+.card.event,.card.action,.card.wait,.card.change{background:#212f38;border-color:#547795}
+.card.random{border-color:#af8be3}
+.card.sel{border-color:var(--mint)}
+.card .row{gap:5px}
+.card .row b{white-space:nowrap}
+.card .ct{padding-bottom:8px}
+.modal.logic-wide{width:min(860px,94vw)}
+.logic-form{overflow-x:auto}
+.logic-form .rulebox{background:#111a22;padding:12px 14px;border:1px solid #364552;border-left:3px solid #60ceb4;border-radius:8px;margin:12px 0;min-width:414px}
+.rulebox .rulebox{background:#1f2934;border-left-color:#e8b571}
+.rulebox .rulebox .rulebox{border-left-color:#b18bd9}
+.rulebox select,.atom select{max-width:50%}
+.logic-form .atom{margin:12px 0}
+.logic-form .atom>select:last-of-type:not(.grow){max-width:30%}
+.logic-form input[type=number]{width:100px}
+.logic-form .logic-foot{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+.state-grid{margin:15px 0;max-height:50vh;overflow:auto}
+.state-grid>.flex{position:sticky;top:0;background:#1a212a;padding-bottom:5px}
+.state-grid>.flex input{width:auto}
+.state-grid label{justify-content:space-between;padding:6px 2px;border-bottom:1px solid #2c3742;font-size:13px;overflow-wrap:anywhere}
+.state-grid input[type=number]{width:92px}
+.state-grid select{max-width:55%}
+.modal.simulation{width:min(1140px,96vw);height:min(90vh,900px);overflow:hidden;display:flex;flex-direction:column;padding:18px 22px}
+.simulation>.flex:first-child{margin-bottom:8px}
+.sim{display:grid;grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0;gap:10px;grid-template-columns:1fr}
+.sim.debug{grid-template-columns:minmax(0,1.4fr) minmax(340px,1fr)}
+.sim-top{grid-column:1/-1;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sim-chat,.sim-side{overflow:auto;min-height:0;overflow-wrap:anywhere;padding:0 14px 8px 0}
+.sim-side{padding:0 6px 0 18px;border-left:1px solid #34414c}
+.sim-side .flex button{padding:7px 9px}
+.sim-side .state-grid{max-height:23vh;margin:8px 0}
+.sim-side>b{display:inline-block;margin:7px 0}
+.sim-side>.flex+small{display:block;margin:6px 0 0}
+.sim-log{background:#10171e;padding:10px 13px;border-radius:8px;font-size:12px;color:#a0b5c7;line-height:1.85;height:19vh;overflow:auto}
+.sim-stats{display:flex;flex-wrap:wrap;gap:6px;max-height:52px;overflow:auto}
+.sim-stats span{display:flex;gap:6px;font-size:12px;padding:2px 7px;background:#213836;border-radius:4px}
+.hit{color:#6cdebb}.miss{color:#efa49f}
+.msg{padding:6px 10px;margin:9px 0;white-space:pre-wrap;color:#a4b3c5;font-size:13px}
+.msg.npc{color:#edc67e;background:#38312a;border-left:3px solid #edc67e;border-radius:5px}
+.msg.player{background:#21493e;padding:12px;border-radius:8px;margin-left:55px;color:white}
+.sim .option{border-color:#37544e}
+.sim .option:hover:enabled{background:#26433e}
+@media(max-height:820px){nav button{padding:4px 0;font-size:11px}.sim-side .state-grid{max-height:19vh}.sim-log{height:17vh}}
+@media(max-height:680px){nav button{padding:2px 0;gap:3px}}
+.trait-gate{margin:14px 0;padding:12px 16px;background:#213337;border-radius:8px}
+.trait-gate>.flex{margin:6px 0}
+.trait-gate label{font-size:13px;color:#bdccda}
+.suggestions,.trait-row>.wide{margin-top:12px}
+.choice .trait-link{font-size:12px;color:#a8dfcf}
+nav{overflow:auto;flex-basis:72px}
+nav button{margin-bottom:3px;padding:5px 0}
+@media(max-height:750px){nav button{padding:3px 0}}
