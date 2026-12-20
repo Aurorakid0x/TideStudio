@@ -64,7 +64,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await click('数值变化')
  await q('.num').fill('12')
  await click('选项')
- await p.locator('.choice textarea').last().fill('离开')
+ await p.locator('.choice textarea[aria-label="选项文本"]').last().fill('离开')
  await click('试玩')
  ;await click('请进');
  assert.equal(await p.locator('.modal .spot').last().innerText(),'海棠市 / 月光公寓 / 三楼 / 走廊')

@@ -15,7 +15,7 @@ export function scheduleText(b,fields){
 export function chapterClock(b,h,compact=false){
  const first=b.nodes.find(n=>n.id===b.start)?.chapter===h.id
  const v=clockFor(b,h)
- if(first)return compact?'Day '+v.day:stamp(asTime(v))
+ if(first)return compact?'Day '+v.day:stamp(asTime(v),b.dayZero)
  const day=h.setup?.day===undefined?'沿用天数':'Day '+h.setup.day
  if(compact)return day
  return day+(h.setup?.hour===undefined?' · 沿用时间':' · '+String(v.hour).padStart(2,'0')+':'+(h.setup.minute===undefined?'—':String(v.minute).padStart(2,'0')))
@@ -25,6 +25,7 @@ export function phaseAt(b,h){
  return ordered(b).filter(t=>asTime(t)<=time).at(-1)
 }
 export function verifyTimeline(b,fields){
+ if(b.dayZero&&(!(typeof b.dayZero==='string'&&/^\d{4}-\d\d-\d\d$/.test(b.dayZero))||!Number.isFinite(Date.parse(b.dayZero))||new Date(b.dayZero).toISOString().slice(0,10)!==b.dayZero))throw Error('Day 0 日期无效')
  if(b.timeline===undefined)return
  if(!Array.isArray(b.timeline))throw Error('灾害时间线格式无效')
  for(const t of b.timeline){

@@ -57,6 +57,26 @@ delete old.personalities;delete old.groups
 old.nodes=[old.nodes[0]]
 assert.equal(validate(old).personalities.length,6)
 assert.match(script(b),/供电快讯/)
+// A lock screen preview is not a read receipt.
+const {book,node,uid,choice,settings,stamp}=m.exports
+const draft=book('图书馆')
+const intro=draft.nodes[0],librarian=uid(),read=uid()
+draft.dayZero='2028-03-01'
+assert.equal(stamp(-1440,draft.dayZero),'2 月 29 日 00:00')
+draft.actors.push({id:librarian,name:'馆员',initial:0,bio:''})
+draft.vars.push({id:read,name:'已读馆藏目录',initial:0})
+intro.line='阅读室';intro.lockScreen=true
+const mail={...node(intro.chapter),kind:'phone',speaker:librarian,line:'新书到了。',mobile:{...settings('hook',intro.id),notify:true,history:[{time:'上周',who:'馆员',text:'古籍在三层。',readKey:read}]}}
+const talk={...node(intro.chapter),line:'你想找什么？',speaker:librarian,choices:[{...choice('','借古籍'),hidden:true,rule:{key:read,op:'=',value:1},response:'请上楼。'},choice('','随便看看')]}
+const bridge={...node(intro.chapter),line:'下午',autoContinue:true,choices:[choice(talk.id,'继续')]}
+draft.nodes.push(mail,talk,bridge)
+intro.choices.push({...choice(bridge.id,'收起手机'),silent:true})
+const opened=advance(validate(draft),startSession(draft))
+assert.equal(advance(draft,opened,{pick:0}).locks[0],true)
+const receipt=advance(draft,opened,{read:[{node:mail.id,row:0}]})
+const unlocked=advance(draft,receipt,{pick:0})
+assert.equal(unlocked.locks[0],false)
+assert.equal(advance(draft,unlocked,{pick:0}).messages.at(-1).text,'请上楼。')
 console.log('PASS sender context, rules, time, no duplicates, return and lock')
 ;(async()=>{
  const browser=await chromium.launch({channel:'msedge',args:['--disable-gpu']})
@@ -121,6 +141,17 @@ console.log('PASS sender context, rules, time, no duplicates, return and lock')
  await click('上一步')
  await click('新闻',mobile())
  await mobile().getByText('暂无更新').waitFor()
+ await p.evaluate(d=>localStorage.tideStudio=JSON.stringify(d),draft)
+ await p.reload()
+ await click(/改一行对话/)
+ await q('.selected .grid-answer textarea').fill('查阅古籍')
+ await click('试玩')
+ await click(/新书到了/)
+ await mobile().getByText('古籍在三层。').waitFor()
+ await p.waitForTimeout(240)
+ await click('收起手机')
+ await click('查阅古籍')
+ await q('.sim-chat').getByText('请上楼。').waitFor()
  assert.deepEqual(errors,[])
  console.log('PASS personality editing, phone composer, preview, conditional replies, all channels and rewind')
  }finally{await browser.close()}

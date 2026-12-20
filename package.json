@@ -1,6 +1,6 @@
 {
   "name": "narrativedesk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "TideStudio · 本地分支剧情工作台",
   "scripts": {
     "build": "node studio/build.cjs",

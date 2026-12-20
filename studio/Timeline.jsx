@@ -21,11 +21,12 @@ export function Timeline({b,h,edit,menu,openPhone,makeNews}){
  const effective=t&&Object.assign({},Object.fromEntries(environment.map(id=>[id,fields.get(id).initial])),...list.slice(0,list.indexOf(t)+1).map(x=>x.changes))
  const {day,hour,minute}=t||{}
  return <div className="day-panel">
+ <div className="flex wrap"><label>Day 0 对应日期　<input type="date" aria-label="Day 0 对应日期" value={b.dayZero||''} onChange={e=>edit(d=>d.dayZero=e.target.value)}/></label><small>可选 · 方便在手机和试玩中显示日历日期</small></div>
  <p>以游戏天数安排灾情。同一天可以有多个阶段，到点只修改勾选的状态，其余沿用。玩家选项、NPC 和手机推送共用这些状态。</p>
  <div className="day-layout">
  <div className="days">
  <button className="primary wide" onClick={()=>add()}><Plus/>新增阶段</button>
- {list.map(a=><button key={a.id} className={a===t?'current':''} onClick={()=>pick(a.id)}><small>{stamp(asTime(a))}</small><b>{a.name||'未命名阶段'}</b><small>{summary(a,fields)||'仅记录剧情'}</small></button>)}
+ {list.map(a=><button key={a.id} className={a===t?'current':''} onClick={()=>pick(a.id)}><small>{stamp(asTime(a),b.dayZero)}</small><b>{a.name||'未命名阶段'}</b><small>{summary(a,fields)||'仅记录剧情'}</small></button>)}
  </div>
  {!t?<div className="day-detail"><h3>第一天，灾害从什么时候开始？</h3><p>例如第 1 天早上开始下雨，第 2 天水位升到 0.8 米，第 3 天停电。新建阶段后，勾选每次变化的项目并填写数值。</p><button onClick={()=>add()}>设置第一天</button></div>:<div className="day-detail" key={t.id}>
  <div className="flex wrap"><input className="grow" aria-label="阶段名称" value={t.name} onChange={e=>change(a=>a.name=e.target.value)}/><button onClick={()=>add(true)}>复制到下一天</button><button title="删除阶段，可撤销" onClick={()=>edit(d=>d.timeline=d.timeline.filter(a=>a.id!==t.id))}><Trash2/></button></div>

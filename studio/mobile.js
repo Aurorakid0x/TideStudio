@@ -3,9 +3,14 @@ export const schedules={hook:'到达指定节点',state:'满足状态条件',tim
 export const personalities=()=>['自私','胆小','善良','贪婪','勇敢','谨慎'].map((name,i)=>({name,id:'p_'+i}))
 export const settings=(mode='flow',anchor='')=>({channel:'dm',mode,anchor,group:'',source:'本地快讯',title:'',day:1,hour:18,minute:0})
 export const asTime=v=>v.day*1440+v.hour*60+v.minute
-export function stamp(t){
+export function stamp(t,dayZero){
  const day=Math.floor(t/1440),m=t-day*1440
- return '第 '+day+' 天 '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
+ let date='第 '+day+' 天'
+ if(dayZero){
+   const d=new Date(Date.parse(dayZero+'T00:00:00Z')+day*86400000)
+   date=(d.getUTCMonth()+1)+' 月 '+d.getUTCDate()+' 日'
+ }
+ return date+' '+String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
 }
 export const sender=(b,n,actor=n.speaker)=>n.mobile.mode==='outbound'&&n.mobile.channel==='moments'?'我':n.mobile.channel==='news'?n.mobile.source:b.actors.find(a=>a.id===actor)?.name||(n.mobile.respond&&n.mobile.mode==='flow'?'原来信人':'未指定联系人')
 export const subject=(b,n,actor)=>n.mobile.channel==='group'?(b.groups.find(g=>g.id===n.mobile.group)?.name||'未选择群聊'):sender(b,n,actor)
@@ -32,6 +37,9 @@ export function verifyMobile(b){
  for(const n of b.nodes){
    if(n.kind!=='phone')continue
    const m=n.mobile
+   if(m?.fromPlayer!==undefined&&typeof m.fromPlayer!=='boolean')invalid()
+   if(m?.history!==undefined&&(!Array.isArray(m.history)||m.history.some(r=>!r||![r.time,r.who,r.text].every(s=>typeof s==='string')||r.readKey&&!b.vars.some(v=>v.id===r.readKey))))invalid()
+   if([m?.displayTime,m?.discussion].some(x=>x!==undefined&&typeof x!=='string')||m?.notify!==undefined&&typeof m.notify!=='boolean')invalid()
    if(m?.images!==undefined&&(!Array.isArray(m.images)||m.images.some(img=>typeof img!=='string'||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(img))))invalid()
    if(m?.images?.length>9||m?.afterAction!==undefined&&!['sent','reply','liked'].includes(m.afterAction))invalid()
    if(m?.delay!==undefined&&(!Number.isFinite(m.delay)||m.delay<0))invalid()
@@ -44,13 +52,16 @@ export function phoneIssues(b,n){
  const m=n.mobile,w=[]
  if(n.kind!=='phone')return w
  if(!n.line.trim()&&!(m.channel==='moments'&&(m.images?.length||m.reaction==='like')))w.push('请填写内容')
+ if(n.choices.some(c=>c.defer&&(m.mode==='flow'||c.to||c.effects.length)))w.push('仅收起手机不能带有结果或去向，且需使用后台消息')
+ if(n.choices.filter(automatic).length>1)w.push('仅能设置一个自动结果')
+ if(n.choices.some(automatic)&&!['after','state'].includes(m.mode))w.push('自动结果仅支持状态推送和接话')
  if(m.mode==='outbound'&&(!['dm','moments'].includes(m.channel)||n.choices.length!==1))w.push('主动发送需要一个发送结果')
  if(m.mode==='after'){
    const parent=b.nodes.find(a=>a.id===m.anchor)
    if(!validParent(n,parent))w.push('请选择同一会话中的前一条消息')
    else if(m.afterAction==='reply'&&!parent.choices.some(c=>!automatic(c)&&!isLike(parent,c)&&parent.mobile.mode!=='outbound'&&(!m.replyId||c.id===m.replyId)))w.push('请先为上一条配置对应的玩家回复')
    else if(m.afterAction==='liked'&&!parent.choices.some(c=>isLike(parent,c)))w.push('请先为原动态添加玩家点赞')
-   if(n.choices.filter(automatic).length>1)w.push('仅能设置一个自动结果')
+
    let p=parent
    const seen=new Set([n.id])
    while(p?.mobile?.mode==='after'){

@@ -112,6 +112,10 @@ export function KindBar({b,v,update,edit,logic,manage}){
  <div className="flex"><GitBranch/><span className="kind-label">段落类型</span><select aria-label="节点类型" className="grow" value={v.kind||'talk'} onChange={e=>update(a=>switchKind(a,e.target.value,b))}>
  {Object.entries(kinds).map(([key,name])=><option key={key} value={key} disabled={v.choices.length>1&&linear({kind:key})}>{name}</option>)}</select>
  <button onClick={manage}>状态库</button></div>
+ {manual(v)&&v.kind!=='phone'&&<div className="talk-flags">
+ {v.choices.length===1&&<label><input type="checkbox" checked={!!v.autoContinue} onChange={e=>update(a=>a.autoContinue=e.target.checked)}/>说完自动接下一段</label>}
+ {b.start===v.id&&<label><input type="checkbox" checked={!!v.lockScreen} onChange={e=>update(a=>a.lockScreen=e.target.checked)}/>以手机锁屏开场</label>}
+ </div>}
  {!manual(v)&&<small>{help[v.kind]}</small>}
  {v.kind==='npc'&&<>
  <label className="flex"><input type="checkbox" checked={!!v.fromChat} onChange={e=>update(a=>a.fromChat=e.target.checked)}/>优先由手机来信人决策</label>

@@ -21,6 +21,7 @@ import {MapPin,Waves,Play,Save,Plus,X,FolderOpen,Undo2,Redo2,BookOpen,Users,Map 
 import {uid,book,node,choice,label,stats,inspect,sample,doorSample,script,validate} from './model'
 import {City} from './City'
 import {Board,Num,speaker,colors} from './views'
+import {DialogueGrid,StartGuide} from './DialogueGrid'
 import {ModeBar,Directory,World,Context} from './Workspace'
 const host=window.chrome?.webview,lib=new Map(),root=createRoot(document.getElementById('root'))
 let rev=0,bad=0,smoke=false
@@ -77,7 +78,7 @@ function Desk({initial}){
    if(focusRequest.current)input?.focus({preventScroll:true})
    focusRequest.current=false
    const el=input?.closest('.passage')
-   if(el)el.parentElement.scrollTop=Math.max(0,el.offsetTop-el.parentElement.offsetTop-12)
+   if(el)el.parentElement.scrollTop=Math.max(0,el.offsetTop-12)
    document.querySelector('.dir-scroll .chosen')?.scrollIntoView({block:'nearest'})
  },[mode,center,b.id])
  function goToNode(x, writeLine=false){
@@ -184,33 +185,39 @@ function Desk({initial}){
  const changeActor=fn=>edit(d=>fn(d.actors.find(a=>a.id===who.id)))
  const nav=[['作品库',Library],['剧情',Workflow],['手机',Smartphone],['时间线',CalendarDays],['地点',MapPin],['世界',MapIcon],['人物',Users],['主角特质',Sparkles],['章节',BookOpen],['状态库',Settings2],['变量',Zap],['演出',Clapperboard],['写作助手',Sparkles]]
  const tracks=n.cues, duration=Math.max(8,...tracks.map(t=>t.time+t.duration))
+ const [grid,viewGrid]=state({})
  function write(v){
+ const canGrid=mode==='剧本'&&manual(v)&&v.kind!=='phone'&&v.choices.length>0
+ const compact=canGrid&&(grid[v.id]??v.choices.some(c=>c.response))
  const update=fn=>mod(fn,v.id)
- return <div key={v.id} className={'passage '+(n.id===v.id?'selected':'')} onFocus={()=>F(v.id)} onMouseDown={()=>F(v.id)}>
+ return <div key={v.id} className={'passage '+(compact?'compact-round ':'')+(n.id===v.id?'selected':'')} onFocus={()=>F(v.id)} onMouseDown={()=>F(v.id)}>
+ {v.id===b.start&&mode==='剧本'&&<StartGuide {...{b,run,openPhone}} go={goToNode}/>}
  <div className="flex"><input className="nodename" aria-label="段落标题" placeholder="段落标题，例如 雨夜来电" value={v.name} onChange={e=>update(a=>a.name=e.target.value)}/><button title="设为全篇开场" disabled={v.kind==='phone'&&v.mobile.mode==='after'} className={b.start===v.id?'mint':''} onClick={()=>edit(d=>d.start=v.id)}><Flag/></button><button title="删除节点" disabled={chapter.length===1} onClick={()=>{F(v.id);M('删除节点')}}><Trash2/></button></div>
- <KindBar b={b} v={v} edit={edit} update={update} logic={field=>configure(v,-1,field)} manage={()=>M('状态库')}/>
+ {compact?<div className="round-meta"><span>{speaker(b,v)}　{tree.paths.get(v.place)||''}</span><button onClick={()=>viewGrid({...grid,[v.id]:false})}>修改人物、地点与动作</button></div>:<KindBar b={b} v={v} edit={edit} update={update} logic={field=>configure(v,-1,field)} manage={()=>M('状态库')}/>}
  {v.kind==='phone'?<div className="phone-summary" tabIndex={-1} id={'line_'+v.id}>
  <strong>{channels[v.mobile.channel]} · {v.mobile.mode==='outbound'?'主角':speaker(b,v)}</strong>
  <p>{v.line||'尚未填写正文'}</p>
  {v.choices.map(c=><small key={c.id}>{c.text} → {c.to?label(b.nodes.find(a=>a.id===c.to)):'返回剧情'}</small>)}
  <button onClick={()=>openPhone(v)}><Smartphone/>编辑手机内容与分支</button></div>:<>
- <div className="place-picker">
+ {!compact&&<><div className="place-picker">
  <MapPin/><span>场景地点</span>
  {tree.ordered.length>0&&<select aria-label="场景地点" title={tree.paths.get(v.place)} value={v.place} onChange={e=>update(a=>a.place=e.target.value)}>
  <option value="">未设置</option>{tree.ordered.map(p=><option key={p.id} value={p.id}>{tree.paths.get(p.id)}</option>)}</select>}
  <button onClick={()=>{F(v.id);M('地点')}}>{tree.ordered.length?'管理地点':'＋ 创建地点'}</button>
 
  </div>
- {v.kind!=='phone'&&<div className="speaker"><span className="speaker-label">说话人</span><select aria-label="说话人" value={v.speaker} onChange={e=>update(a=>a.speaker=e.target.value)}><option value="">旁白</option>{b.actors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button title="添加人物" onClick={actor}><Plus/></button><input aria-label="表情或语气" value={v.mood} placeholder="表情 / 语气" onChange={e=>update(a=>a.mood=e.target.value)}/></div>}
+ {v.kind!=='phone'&&<div className="speaker"><span className="speaker-label">说话人</span><select aria-label="说话人" value={v.speaker} onChange={e=>update(a=>a.speaker=e.target.value)}><option value="">旁白</option>{b.actors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button title="添加人物" onClick={actor}><Plus/></button><input aria-label="表情或语气" value={v.mood} placeholder="表情 / 语气" onChange={e=>update(a=>a.mood=e.target.value)}/></div>}</>}
  <div className="field-caption">{manual(v)?'台词或旁白':'执行说明 · 可选'}<div className="grow"/><button onClick={()=>openPhone(v)}><Smartphone/>安排手机剧情</button></div>
- <textarea className="speech" id={'line_'+v.id} placeholder={v.kind==='phone'?'编辑消息正文…':manual(v)?'从这里开始写台词或旁白…':'执行时展示的说明（可留空）'} value={v.line} rows={Math.min(16,Math.max(3,v.line.split('\n').length+Math.ceil(v.line.length/(mode==='剧本'?52:19))))} onChange={e=>update(a=>a.line=e.target.value)}/>
- <div className="field-caption">动作与走位 · 可选</div>
- <textarea className="stage" rows={1} placeholder="例如：她收起手机，退到门后。" value={v.stage} onChange={e=>update(a=>a.stage=e.target.value)}/>
- <div className="heading"><GitFork/>{v.kind==='phone'?'手机回复':manual(v)?'玩家选项':decision(v)?'依次判断':linear(v)?'执行后':'抽取分支'} <small>{v.choices.length||'无 · 到此结束'}</small><div className="grow"/>{!linear(v)&&<button onClick={()=>update(a=>nextBranch(a,choice('',decision(a)?'新判断':'')))}><Plus/>{decision(v)?'ELSE IF':'选项'}</button>}</div>
- {v.choices.map((c,i)=>{
+ <textarea className="speech" id={'line_'+v.id} placeholder={v.kind==='phone'?'编辑消息正文…':manual(v)?'从这里开始写台词或旁白…':'执行时展示的说明（可留空）'} value={v.line} rows={Math.min(16,Math.max(compact?2:3,v.line.split('\n').length+Math.ceil(v.line.length/(mode==='剧本'?52:19))))} onChange={e=>update(a=>a.line=e.target.value)}/>
+ {(!compact||v.stage)&&<><div className="field-caption">动作与走位 · 可选</div>
+ <textarea className="stage" rows={1} placeholder="例如：她收起手机，退到门后。" value={v.stage} onChange={e=>update(a=>a.stage=e.target.value)}/></>}
+ <div className="heading"><GitFork/>{v.kind==='phone'?'手机回复':manual(v)?'玩家选项':decision(v)?'依次判断':linear(v)?'执行后':'抽取分支'} <small>{v.choices.length||'无 · 到此结束'}</small><div className="grow"/>{canGrid&&<button onClick={()=>viewGrid({...grid,[v.id]:!compact})}>{compact?'详细编辑':'表格编辑'}</button>}{!linear(v)&&<button onClick={()=>update(a=>nextBranch(a,choice('',decision(a)?'新判断':'')))}><Plus/>{decision(v)?'ELSE IF':'选项'}</button>}</div>
+ {compact?<DialogueGrid {...{v,b,map,update,configure}}/>:v.choices.map((c,i)=>{
  const alter=fn=>update(a=>fn(a.choices[i]))
  return <div key={c.id} className="choice" style={{'--accent':colors[i%5]}}>
  <div className="flex"><b>{tag(v,i)}</b><textarea rows={Math.max(1,Math.ceil(c.text.length/14))} aria-label="选项文本" placeholder={manual(v)?'玩家会怎么回答？':'填写分支名称'} value={c.text} onChange={e=>alter(k=>k.text=e.target.value)}/><button disabled={linear(v)||decision(v)&&(i===v.choices.length-1||v.choices.length===2)} title="移除选项" onClick={()=>update(a=>a.choices.splice(i,1))}><X/></button></div>
+ {manual(v)&&<><div className="response-edit"><small>{v.speaker?speaker(b,v):'本段'}回应</small><textarea rows={1} aria-label="选择后回应" value={c.response||''} placeholder="可选 · 选中后先说这句话，再进入下一段" onChange={e=>alter(k=>k.response=e.target.value)}/></div>
+ <label className="quiet-pick"><input type="checkbox" checked={!!c.silent} onChange={e=>alter(k=>k.silent=e.target.checked)}/>操作按钮，不显示成主角台词</label></>}
  <div className="flex"><CornerDownRight/><select aria-label="选项去向" className="grow" value={c.to} onChange={e=>alter(k=>k.to=e.target.value)}><option value="">结束剧情</option>{b.chapters.map(g=><optgroup key={g.id} label={g.name}>{b.nodes.filter(a=>a.chapter===g.id&&!(a.kind==='phone'&&a.mobile.mode==='after')).map((a,j)=><option key={a.id} value={a.id}>{j+1} · {label(a)}</option>)}</optgroup>)}</select>{c.to?<button title="跳转目标" onClick={()=>{select(c.to);document.getElementById('line_'+c.to)?.scrollIntoView({block:'center'})}}><ArrowRight/></button>:<button onClick={()=>branch(v.id,i)}>接新节点</button>}</div>
  {manual(v)&&<button className="trait-link" onClick={()=>configure(v,i)}>特质门槛{condition(c)&&c.hidden?' · 不满足时隐藏':''}</button>}
  {!manual(v)||c.rule||c.effects.some(e=>e.set!==undefined||!fields.some(f=>f.id===e.key))?
@@ -252,7 +259,7 @@ function Desk({initial}){
  {modal==='主角特质'&&<Traits b={b} edit={edit}/>}
  {modal==='状态库'&&<StateLibrary b={b} edit={edit} variables={()=>M('变量')}/>}
  {modal==='条件与结果'&&<RuleEditor b={b} n={n} index={ruleIndex} scope={scope} manage={()=>M('主角特质')} update={mod} done={()=>M(backPhone?'手机':'')}/>}
- {modal==='试玩'&&<Preview b={b} start={origin}/>}
+ {modal==='试玩'&&<Preview b={b} start={origin} locate={goToNode}/>}
  {modal==='删除节点'&&<><p>删除「{label(n)}」后，指向它的选项会改为结束，关联推送需重新指定触发节点。若它是开场，本章另一节点将接替开场。可撤销。</p><button onClick={()=>{const other=chapter.find(a=>a.id!==n.id);edit(d=>{d.nodes=d.nodes.filter(a=>a.id!==n.id);for(const v of d.nodes){if(v.mobile?.anchor===n.id)v.mobile.anchor='';for(const c of v.choices)if(c.to===n.id)c.to=''};if(d.start===n.id)d.start=other.id});select(other.id);M('')}}>确认删除</button></>}
  {modal==='检查'&&<><p>检查结构、空条件、冲突门槛和重复赋值。复杂分支请结合试玩确认。</p>{!errors.length&&<em>基础检查通过</em>}{errors.map(({id,msg,time},i)=><button className="option" key={i} onClick={()=>{if(time){M('时间线');return}select(id);V('双栏');M('')}}>{label(b.nodes.find(v=>v.id===id))} · {msg}<ArrowRight/></button>)}</>}
  {modal==='地点'&&<Places b={b} n={n} tree={tree} edit={edit} go={goToNode}/>}

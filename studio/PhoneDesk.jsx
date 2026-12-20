@@ -125,7 +125,29 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  <option value="">{out?'选择收信人':'选择发信人'}</option>{speakers.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>:<input aria-label="新闻来源" className="grow" value={m.source} placeholder="新闻来源" onChange={e=>change({source:e.target.value})}/>}
  </div>
  {m.channel==='news'&&<input aria-label="新闻标题" className="wide" placeholder="新闻标题" value={m.title} onChange={e=>change({title:e.target.value})}/>}
+ {m.fromPlayer&&m.channel==='dm'&&<p>这条消息显示为过往由主角发送。联系人栏选择收信人。</p>}
  {m.reaction!=='like'&&<textarea rows={3} aria-label="消息内容" placeholder="输入消息或正文…" value={v.line} onChange={e=>update(a=>a.line=e.target.value)}/>}
+ {!out&&!after&&<>
+ <div className="flex wrap">
+ <input className="grow" aria-label="原始时间" placeholder="原始日期与时间 · 默认用送达时刻" value={m.displayTime||''} onChange={e=>change({displayTime:e.target.value})}/>
+ {m.channel==='dm'&&<label className="membership"><input type="checkbox" checked={!!m.fromPlayer} onChange={e=>change({fromPlayer:e.target.checked})}/>我已发出</label>}
+ <label className="membership"><input type="checkbox" checked={!!m.notify} onChange={e=>change({notify:e.target.checked})}/>锁屏通知</label>
+ </div>
+ {['dm','group'].includes(m.channel)?<details className="past-editor" open={!!m.history?.length}>
+ <summary>在这条消息前插入聊天记录 · {m.history?.length||0} 条</summary>
+ <p>每行可绑定一个已读变量。试玩中，看到该条正文时会把变量设为 1。发言人填「我」显示在右侧。</p>
+ {(m.history||[]).map((row,i)=>{
+   const set=patch=>update(a=>Object.assign(a.mobile.history[i],patch))
+   return <div className="past-line" key={i}>
+    <div className="flex"><input className="grow" placeholder="日期与时间" value={row.time} onChange={e=>set({time:e.target.value})}/><input className="grow" placeholder="发言人" value={row.who} onChange={e=>set({who:e.target.value})}/><button aria-label="删除旧消息" onClick={()=>update(a=>a.mobile.history.splice(i,1))}><Trash2/></button></div>
+    <textarea rows={2} aria-label={'旧消息 '+(i+1)} value={row.text} onChange={e=>set({text:e.target.value})}/>
+    <select aria-label="读到此条后设为 1" className="wide" value={row.readKey||''} onChange={e=>set({readKey:e.target.value})}><option value="">不记录已读</option>{b.vars.map(k=><option value={k.id} key={k.id}>读到后记录 · {k.name}</option>)}</select>
+   </div>
+ })}
+ <button onClick={()=>update(a=>(a.mobile.history??=[]).push({time:'',who:'',text:''}))}>＋ 添加旧消息</button>
+ </details>:<textarea rows={2} aria-label="既有互动" value={m.discussion||''} onChange={e=>change({discussion:e.target.value})} placeholder="已有的点赞、评论和回复，每行一条"/>}
+ </>}
+ {v.stage&&<label>创作备注 · 仅作者可见<textarea rows={2} value={v.stage} onChange={e=>update(a=>a.stage=e.target.value)}/></label>}
  {social&&!after&&<Attachments v={v} edit={edit}/>}
  <div className="flex wrap">
  {m.channel==='group'&&<button className="mint" onClick={()=>add('group','after')}>＋ 让群成员接话</button>}
@@ -158,7 +180,7 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  </>}
  {phoneIssues(b,v).map(t=><div key={t} className="danger">{t}</div>)}
  <div className="flex wrap"><h4>{out?'发出后发生什么？':social?'玩家互动与分支':'回复与分支'}</h4><div className="grow"/>
- {after&&<button disabled={v.choices.some(automatic)} onClick={()=>update(a=>a.choices.push({...choice('','自动触发'),action:'auto'}))}>＋ 自动结果</button>}
+ {(after||m.mode==='state')&&<button disabled={v.choices.some(automatic)} onClick={()=>update(a=>a.choices.push({...choice('','自动触发'),action:'auto'}))}>＋ 自动结果</button>}
  {social&&!out&&!after&&<button disabled={v.choices.some(c=>c.action==='like')} onClick={()=>update(a=>a.choices.push({...choice('','点赞'),action:'like'}))}>＋ 点赞</button>}
  {!out&&m.reaction!=='like'&&<button onClick={()=>update(a=>a.choices.push(choice()))}><Plus/>{social?'添加评论':'添加回复'}</button>}</div>
  {v.choices.map((c,i)=><div className="phone-choice" key={c.id}>
@@ -166,6 +188,8 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  <button title="删除回复" onClick={()=>update(a=>a.choices.splice(i,1))}><Trash2/></button></div>}
  <div className="flex"><select className="grow" aria-label={'回复去向 '+(i+1)} value={c.to} onChange={e=>update(a=>a.choices[i].to=e.target.value)}>
  <option value="">结束本段</option>{options.filter(o=>!all.some(p=>p.id===o.key&&p.mobile.mode==='after'))}</select><button onClick={()=>rules(v,i)}>条件与结果</button></div>
+ {!out&&!automatic(c)&&!isLike(v,c)&&!c.defer&&<label className="membership"><input type="checkbox" checked={!!c.followup} onChange={e=>update(a=>a.choices[i].followup=e.target.checked)}/>追问后保留其他回复</label>}
+ {!out&&!automatic(c)&&!isLike(v,c)&&m.mode!=='flow'&&!c.to&&!c.effects.length&&!c.followup&&<label className="membership"><input type="checkbox" checked={!!c.defer} onChange={e=>update(a=>a.choices[i].defer=e.target.checked)}/>仅收起手机，不发送</label>}
  {condition(c)&&<small>{describe(condition(c),map)}</small>}
  </div>)}
  </>}

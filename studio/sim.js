@@ -32,7 +32,7 @@ export function advance(b,previous,options={}){
  s.error='一次最多经过 512 个时间点，可继续推进'
  return s
 }
-function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,roll=Math.random}={}){
+function advanceOne(b,previous,{patch={},pick,reply,send,read=[],minutes=0,resume=false,roll=Math.random}={}){
   const s=structuredClone(previous), v=s.values,fields=byKey(catalog(b))
   const nodes=new Map(b.nodes.map(n=>[n.id,n]))
   const trace=t=>s.trace.push(t)
@@ -133,6 +133,15 @@ function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,
   s.error=''
   Object.assign(v,patch)
   v.minute+=minutes
+  for(const {node,row} of read){
+    const m=nodes.get(node)?.mobile
+    if(!m||!s.inbox.some(a=>a.node===node))continue
+    const key=m.history?.[row]?.readKey
+    if(key&&b.vars.some(a=>a.id===key)&&!v[key]){
+      v[key]=1
+      trace('已读 · '+fields.get(key).name)
+    }
+  }
   if(send){
     const item=nodes.get(send)
     if(!s.available.some(a=>a.id===send&&!a.blocked))throw Error('主动消息不可用')
@@ -145,19 +154,21 @@ function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,
   if(reply){
     const post=s.inbox[reply.index],c=nodes.get(post?.node)?.choices[reply.option]
     const item=nodes.get(post?.node)
-    if(!post||!c||item.mobile.mode==='outbound'||(isLike(item,c)?post.liked:post.reply!==null)||post.locks[reply.option])throw Error('回复不可用')
+    if(!post||!c||c.defer||item.mobile.mode==='outbound'||(isLike(item,c)?post.liked:post.reply!==null)||post.locks[reply.option])throw Error('回复不可用')
     if(s.pending!==reply.index)s.stack.push(frame())
     s.pending=null
     if(isLike(item,c)){post.liked=true;post.likedAt=time(v)}
-    else {post.reply=reply.option;post.repliedAt=time(v)}
+    else if(!c.followup){post.reply=reply.option;post.repliedAt=time(v)}
+    else (post.followups??=[]).push({text:c.text,at:time(v)})
     s.contact=post.sender
     trace('手机回复 · '+c.text)
     take(c)
   }
   if(pick!==undefined){
-    const c=nodes.get(s.id)?.choices[pick]
+    const current=nodes.get(s.id),c=current?.choices[pick]
     if(!c||s.locks[pick])throw Error('选项不可用')
-    message(c.text,'player')
+    if(!c.silent)message(c.text,'player')
+    if(c.response)message(c.response,'response',current.id)
     take(c)
   }
   s.locks=[]
@@ -179,7 +190,7 @@ function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,
     pushUpdates()
     const reaction=s.inbox.find(post=>{
       const item=nodes.get(post.node)
-      return !post.resolved&&item.mobile.mode==='after'&&item.choices.some(automatic)
+      return !post.resolved&&['state','after'].includes(item.mobile.mode)&&item.choices.some(automatic)
     })
     if(reaction){
       reaction.resolved=true
@@ -219,6 +230,10 @@ function advanceOne(b,previous,{patch={},pick,reply,send,minutes=0,resume=false,
     }
     if(manual(n)){
       if(s.messages.findLast(a=>a.type!=='disaster')?.node!==n.id)message(n.line,'speech',n.id)
+      if(n.autoContinue&&n.choices.length===1&&check(condition(n.choices[0]))){
+        take(n.choices[0])
+        continue
+      }
       s.locks=n.choices.map(c=>{
         const rule=condition(c)
         if(rule)trace('检查选项 · '+c.text)

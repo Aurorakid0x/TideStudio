@@ -59,10 +59,10 @@ export function Directory({b,h,n,tree,search,Q,go,menu,edit,modal,tools,openPhon
  return <aside className="directory">
  <div className="work-cover" onClick={()=>menu('世界')}><City/><div><b>{b.title||'未命名故事'}</b><small>{b.chapters.length} 章　{b.nodes.length} 段　{b.nodes.reduce((x,a)=>x+a.line.length,0)} 字</small></div></div>
  <div className="flex dir-head"><strong>剧情大纲</strong><div className="grow"/><button onClick={()=>menu('章节')} title="管理与新建章节"><Plus/>章节</button></div>
- <label className="dir-search"><Search/><input placeholder="搜章节、台词、人物或地点" value={search} onChange={e=>Q(e.target.value)}/></label>
+ <label className="dir-search"><Search/><input placeholder="搜台词、选项、聊天或地点" value={search} onChange={e=>Q(e.target.value)}/></label>
  <div className="dir-scroll">
  {b.chapters.map(ch=>{
-   const rows=b.nodes.filter(a=>a.chapter===ch.id&&(ch.name+label(a)+a.line+(b.actors.find(p=>p.id===a.speaker)?.name||'')+(tree.paths.get(a.place)||'')).toLowerCase().includes(lower))
+   const rows=b.nodes.filter(a=>a.chapter===ch.id&&(ch.name+label(a)+a.line+a.choices.map(c=>c.text+(c.response||'')).join(' ')+(a.mobile?.history||[]).map(r=>r.text).join(' ')+(b.actors.find(p=>p.id===a.speaker)?.name||'')+(tree.paths.get(a.place)||'')).toLowerCase().includes(lower))
    if(lower&&!rows.length)return null
    const closed=!lower&&folded.includes(ch.id)
    return <div key={ch.id} className="dir-chapter">
