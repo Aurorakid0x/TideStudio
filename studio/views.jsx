@@ -1,3 +1,4 @@
+import {phoneText,answerText} from './media'
 import React,{useState as state,useEffect,useRef} from 'react'
 import {ReactFlow,Background,Handle,Position,applyNodeChanges,Controls,MarkerType} from '@xyflow/react'
 import {kinds,tag,linear,manual,condition,decision} from './rules'
@@ -13,9 +14,9 @@ function Card({data:{b,n,active,branch,path}}){
  <div className="ct"><span>{n.id===b.start?<Flag/>:manual(n)?<MessageCircle/>:<GitBranch/>}<b>{label(n)}</b></span><small>{n.kind==='phone'?channels[n.mobile.channel]:manual(n)&&n.kind!=='player'?speaker(b,n):kinds[n.kind]}</small></div>
  {n.kind==='phone'&&<div className="spot">{subject(b,n)} · {schedules[n.mobile.mode]}</div>}
  {path&&<div className="spot" title={path}><MapPin/>{path.split(' / ').at(-1)}</div>}
- {(manual(n)||n.line||n.stage)&&<p>{n.line||n.stage||'在剧本中输入台词…'}</p>}
+ {(manual(n)||n.line||n.stage)&&<p>{phoneText(n)||n.stage||'在剧本中输入台词…'}</p>}
  {n.trigger&&n.kind==='npc'&&<div className="spot">主动触发</div>}
- {n.choices.map((c,i)=><div key={c.id} className="row" style={{color:colors[i%5]}}><b>{tag(n,i)}</b><span>{c.text||'空白选项'}</span><small>{condition(c)?'条件 ':''}{!c.to?'结束':b.nodes.find(v=>v.id===c.to)?.chapter!==n.chapter?'跨章':''}</small><Handle type="source" id={c.id} position={Position.Right} style={{background:colors[i%5]}}/></div>)}
+ {n.choices.map((c,i)=><div key={c.id} className="row" style={{color:colors[i%5]}}><b>{tag(n,i)}</b><span>{answerText(c)||'空白选项'}</span><small>{condition(c)?'条件 ':''}{!c.to?'结束':b.nodes.find(v=>v.id===c.to)?.chapter!==n.chapter?'跨章':''}</small><Handle type="source" id={c.id} position={Position.Right} style={{background:colors[i%5]}}/></div>)}
  {!linear(n)&&<button className="nodrag append" onClick={e=>{e.stopPropagation();branch(n.id)}}><Plus/>{n.kind==='phone'?'编辑手机剧情':decision(n)?'增加判断':'续写分支'}</button>}
  </div>
 }

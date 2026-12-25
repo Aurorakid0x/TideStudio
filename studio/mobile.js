@@ -1,3 +1,4 @@
+import {hasMedia,verifyMedia} from './media'
 export const channels={dm:'微信私聊',group:'微信群聊',moments:'朋友圈',news:'新闻'}
 export const schedules={hook:'到达指定节点',state:'满足状态条件',time:'到达游戏时间',flow:'剧情连线进入',outbound:'主角主动发送',after:'跟随上一条消息'}
 export const personalities=()=>['自私','胆小','善良','贪婪','勇敢','谨慎'].map((name,i)=>({name,id:'p_'+i}))
@@ -21,7 +22,7 @@ export function info(b,n){
  if(n.kind!=='phone')return ''
  const anchor=b.nodes.find(v=>v.id===m.anchor)
  return channels[m.channel]+' · '+subject(b,n)+(m.channel==='group'?' / '+sender(b,n):'')+' · '+schedules[m.mode]+
- (m.mode==='time'?' '+stamp(asTime(m)):hasAnchor(m)?' '+(anchor?.name||anchor?.line?.slice(0,15)||'未指定'):'')+(m.channel==='news'?' · '+m.title:'')+(m.images?.length?' · '+m.images.length+' 张配图':'')+(m.mode==='after'?' · '+({liked:'玩家点赞后',reply:'玩家回复后',sent:'消息出现后'}[m.afterAction||'sent'])+' +'+(m.delay||0)+' 分钟':'')
+ (m.mode==='time'?' '+stamp(asTime(m)):hasAnchor(m)?' '+(anchor?.name||anchor?.line?.slice(0,15)||'未指定'):'')+(m.channel==='news'?' · '+m.title:'')+(m.sticker?' · 表情包':'')+(m.images?.length?' · '+m.images.length+' 张配图':'')+(m.mode==='after'?' · '+({liked:'玩家点赞后',reply:'玩家回复后',sent:'消息出现后'}[m.afterAction||'sent'])+' +'+(m.delay||0)+' 分钟':'')
 }
 export function verifyMobile(b){
  const invalid=()=>{throw Error('性格、群聊或手机消息格式无效')}
@@ -40,18 +41,19 @@ export function verifyMobile(b){
    if(m?.fromPlayer!==undefined&&typeof m.fromPlayer!=='boolean')invalid()
    if(m?.history!==undefined&&(!Array.isArray(m.history)||m.history.some(r=>!r||![r.time,r.who,r.text].every(s=>typeof s==='string')||r.readKey&&!b.vars.some(v=>v.id===r.readKey))))invalid()
    if([m?.displayTime,m?.discussion].some(x=>x!==undefined&&typeof x!=='string')||m?.notify!==undefined&&typeof m.notify!=='boolean')invalid()
-   if(m?.images!==undefined&&(!Array.isArray(m.images)||m.images.some(img=>typeof img!=='string'||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(img))))invalid()
-   if(m?.images?.length>9||m?.afterAction!==undefined&&!['sent','reply','liked'].includes(m.afterAction))invalid()
+   if(m?.afterAction!==undefined&&!['sent','reply','liked'].includes(m.afterAction))invalid()
    if(m?.delay!==undefined&&(!Number.isFinite(m.delay)||m.delay<0))invalid()
    if(!m||!Object.hasOwn(channels,m.channel)||!Object.hasOwn(schedules,m.mode)||
       ![m.group,m.anchor,m.source,m.title].every(s=>typeof s==='string')||
       ![m.day,m.hour,m.minute].every(Number.isInteger)||m.hour<0||m.hour>23||m.minute<0||m.minute>59)invalid()
  }
+ verifyMedia(b)
 }
 export function phoneIssues(b,n){
  const m=n.mobile,w=[]
  if(n.kind!=='phone')return w
- if(!n.line.trim()&&!(m.channel==='moments'&&(m.images?.length||m.reaction==='like')))w.push('请填写内容')
+ if(!n.line.trim()&&!(m.channel!=='news'&&hasMedia(m))&&!(m.channel==='moments'&&m.reaction==='like'))w.push('请填写内容')
+ if(m.history?.some(r=>!r.text.trim()&&!hasMedia(r)))w.push('旧消息缺少文字、图片或表情包')
  if(n.choices.some(c=>c.defer&&(m.mode==='flow'||c.to||c.effects.length)))w.push('仅收起手机不能带有结果或去向，且需使用后台消息')
  if(n.choices.filter(automatic).length>1)w.push('仅能设置一个自动结果')
  if(n.choices.some(automatic)&&!['after','state'].includes(m.mode))w.push('自动结果仅支持状态推送和接话')

@@ -1,3 +1,4 @@
+import {phoneText,answerText} from './media'
 import React,{useState as state,useRef,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
@@ -6,7 +7,7 @@ import './desk.css'
 import {RuleEditor, StateLibrary, KindBar, RouteTools, nextBranch} from './Logic'
 import {PhoneDesk} from './PhoneDesk'
 import {Personality} from './Personality'
-import {phoneSample,socialSample,nightPhoto} from './phoneSample'
+import {phoneSample,socialSample,nightPhoto,mediaSample} from './phoneSample'
 import {Timeline} from './Timeline'
 import {chapterClock,scheduleText} from './time'
 import {CalendarDays} from 'lucide-react'
@@ -42,12 +43,11 @@ else {
  if(old)handle({data:'book|'+old})
  handle({data:'ready|'})
 }
-// 图片字符串不可变。撤销历史只需复制数组，避免每次打字复制整套配图。
-function snapshot(b){
- const nodes=b.nodes.map(n=>n.mobile?.images?{...n,mobile:{...n.mobile,images:[]}}:n)
- const d=structuredClone({...b,nodes})
- d.nodes.forEach((n,i)=>{if(n.mobile?.images)n.mobile.images=b.nodes[i].mobile.images.slice()})
- return d
+// 作品是纯 JSON。复制可变容器，撤销历史可复用不可变的图片和表情字符串。
+function snapshot(value){
+ if(!value||typeof value!=='object')return value
+ if(Array.isArray(value))return value.map(snapshot)
+ return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,snapshot(v)]))
 }
 const encode=b=>JSON.stringify(b,null,2)
 function Desk({initial}){
@@ -196,8 +196,8 @@ function Desk({initial}){
  {compact?<div className="round-meta"><span>{speaker(b,v)}　{tree.paths.get(v.place)||''}</span><button onClick={()=>viewGrid({...grid,[v.id]:false})}>修改人物、地点与动作</button></div>:<KindBar b={b} v={v} edit={edit} update={update} logic={field=>configure(v,-1,field)} manage={()=>M('状态库')}/>}
  {v.kind==='phone'?<div className="phone-summary" tabIndex={-1} id={'line_'+v.id}>
  <strong>{channels[v.mobile.channel]} · {v.mobile.mode==='outbound'?'主角':speaker(b,v)}</strong>
- <p>{v.line||'尚未填写正文'}</p>
- {v.choices.map(c=><small key={c.id}>{c.text} → {c.to?label(b.nodes.find(a=>a.id===c.to)):'返回剧情'}</small>)}
+ <p>{phoneText(v)||'尚未填写正文'}</p>
+ {v.choices.map(c=><small key={c.id}>{answerText(c)} → {c.to?label(b.nodes.find(a=>a.id===c.to)):'返回剧情'}</small>)}
  <button onClick={()=>openPhone(v)}><Smartphone/>编辑手机内容与分支</button></div>:<>
  {!compact&&<><div className="place-picker">
  <MapPin/><span>场景地点</span>
@@ -251,7 +251,7 @@ function Desk({initial}){
  {(modal||err)&&<div className="mask" onMouseDown={e=>{if(e.target===e.currentTarget){M('');E('')}}}><div className={'modal '+(modal==='时间线'?'time-modal':modal==='手机'?'mobile-modal':modal==='地点'?'locations':modal==='试玩'?'simulation':modal==='条件与结果'?'logic-wide':'')} role="dialog"><div className="flex"><h2>{err?'提示':modal==='地点'?'场景地点':modal==='世界'?'故事背景与开场状态':modal==='时间线'?'灾害时间线':modal}</h2><div className="grow"/><button aria-label="关闭" onClick={()=>{M('');E('')}}><X/></button></div>
  {err?<p>{err}</p>:<>
  {modal==='新建作品'&&<form onSubmit={e=>{e.preventDefault();open(book(newName.trim()||'未命名故事'))}}><input autoFocus className="wide" placeholder="作品名称" value={newName} onChange={e=>N(e.target.value)}/><p>从一章、一段开场开始。原作品保存在作品库中。</p><button className="primary">开始写作</button></form>}
- {modal==='作品库'&&<><div className="flex wrap"><button className="primary" onClick={()=>{N('');M('新建作品')}}>新建作品</button><button onClick={()=>file.current.click()}>导入备份</button><button onClick={()=>open(socialSample([nightPhoto()]))}>手机互动示例</button><button onClick={()=>open(phoneSample())}>手机与性格示例</button><button onClick={()=>open(doorSample())}>NPC 决策示例</button><button onClick={()=>open(sample())}>打开借水示例</button>{host&&<button onClick={()=>send('folder')}><FolderOpen/>目录</button>}</div>
+ {modal==='作品库'&&<><div className="flex wrap"><button className="primary" onClick={()=>{N('');M('新建作品')}}>新建作品</button><button onClick={()=>file.current.click()}>导入备份</button><button onClick={()=>open(mediaSample())}>图文与锁屏示例</button><button onClick={()=>open(socialSample([nightPhoto()]))}>手机互动示例</button><button onClick={()=>open(phoneSample())}>手机与性格示例</button><button onClick={()=>open(doorSample())}>NPC 决策示例</button><button onClick={()=>open(sample())}>打开借水示例</button>{host&&<button onClick={()=>send('folder')}><FolderOpen/>目录</button>}</div>
  <p>每部作品独立保存。导入时创建副本，不会覆盖原件。</p>
  {[...lib.values()].sort((a,z)=>(z.updated||0)-(a.updated||0)).map(v=><button className="option" key={v.id} onClick={()=>v.id===b.id?M(''):open(v)}>{v.title||'未命名'}{v.id===b.id?' · 当前':''}<small>{v.nodes.length} 节点　{v.updated?new Date(v.updated).toLocaleString():''}</small></button>)}</>}
  {modal==='保存与导出'&&<><h3>{b.title} · {status}</h3><p>自动保存到「文档 / TideStudio」，每小时首次覆盖时保留上一版到 History。可从作品库导入备份。导出的作品文件含分支、人物和演出，纯文本用于阅读。</p><div className="flex wrap"><button onClick={()=>{flush();M('')}}>立即保存</button><button className="primary" onClick={()=>output(false)}>另存完整备份</button><button onClick={()=>output(true)}>导出剧本 TXT</button>{host&&<button onClick={()=>send('folder')}>作品目录</button>}</div></>}

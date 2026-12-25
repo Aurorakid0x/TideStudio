@@ -135,3 +135,31 @@ export function nightPhoto(){
  for(let i=0;i<160;i++){const x=i*133%600,y=i*71%360;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-6,y+16);ctx.stroke()}
  return c.toDataURL('image/png')
 }
+
+export function mediaSample(){
+ const b=socialSample([nightPhoto()])
+ b.title='示例 · 雨夜的消息'
+ b.chapters[0].scene='点「试玩」先看锁屏。点右边缩略图放大，点文字进入聊天。要换图，在「手机」里点「锁屏设置与预览」，或打开一条消息，点「添加图片」「表情包」。'
+ const entry=b.nodes[0],find=name=>b.nodes.find(a=>a.name===name)
+ entry.line='河西小区　·　暴雨第一晚'
+ entry.lockScreen=true
+ entry.choices=[{...choice('','收起手机'),silent:true}]
+ b.dayZero='2027-07-09'
+ b.lockMedia={images:[nightPhoto()],sticker:'tide-ok'}
+ const chat=find('群里求助'),post=find('门厅亮了')
+ chat.mobile.notify=true
+ chat.mobile.sticker='tide-shock'
+ chat.mobile.history=[
+   {id:uid(),time:'17:46',who:'老马',text:'门口刚架好了两盏灯。',images:[nightPhoto()]},
+   {id:uid(),time:'17:47',who:'我',text:'',sticker:'tide-ok'}
+ ]
+ find('老马接话').mobile.sticker='tide-ok'
+ post.mobile.notify=true
+ post.choices[1].sticker='tide-love'
+ find('点赞后的留言').mobile.sticker='tide-love'
+ const note={...node(entry.chapter,720,1230),kind:'phone',name:'小林的照片',line:'门口亮起来了，等我一下。',speaker:b.actors[0].id,
+   mobile:{...settings('hook',entry.id),notify:true,images:[nightPhoto()],sticker:'tide-love'},
+   choices:[{...choice('','收到！'),sticker:'tide-ok'}, {...choice('',''),sticker:'tide-love'}]}
+ b.nodes.push(note)
+ return b
+}

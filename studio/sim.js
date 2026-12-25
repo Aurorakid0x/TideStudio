@@ -1,3 +1,4 @@
+import {phoneText,answerText} from './media'
 import {ordered,summary} from './time'
 import {automatic,isLike,asTime,decisionActor,traitsFor,phoneIssues,channels,subject} from './mobile'
 import {catalog,byKey,kinds,decision,manual,condition,tag,evaluate,showVal} from './rules'
@@ -148,7 +149,7 @@ function advanceOne(b,previous,{patch={},pick,reply,send,read=[],minutes=0,resum
     if(s.id!==send)s.stack.push(frame())
     s.pending=null;s.contact=item.speaker
     deliver(item)
-    trace('主角发送 · '+item.line)
+    trace('主角发送 · '+phoneText(item))
     take(item.choices[0])
   }
   if(reply){
@@ -159,9 +160,9 @@ function advanceOne(b,previous,{patch={},pick,reply,send,read=[],minutes=0,resum
     s.pending=null
     if(isLike(item,c)){post.liked=true;post.likedAt=time(v)}
     else if(!c.followup){post.reply=reply.option;post.repliedAt=time(v)}
-    else (post.followups??=[]).push({text:c.text,at:time(v)})
+    else (post.followups??=[]).push({text:c.text,option:reply.option,at:time(v)})
     s.contact=post.sender
-    trace('手机回复 · '+c.text)
+    trace('手机回复 · '+answerText(c))
     take(c)
   }
   if(pick!==undefined){

@@ -1,5 +1,8 @@
+import {LockScreen} from './LockScreen'
+import {clockFor} from './time'
 import React,{useState} from 'react'
 import {Plus,Trash2,ArrowRight,Settings2} from 'lucide-react'
+import {mediaLabel,answerText} from './media'
 import {Attachments} from './Attachments'
 import {Handset} from './Handset'
 import {automatic,isLike,validParent,channels,settings,schedules,thread,asTime,phoneIssues,subject} from './mobile'
@@ -31,6 +34,9 @@ function Groups({b,edit,id,select}){
 
 export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  const all=b.nodes.filter(v=>v.kind==='phone').sort((a,z)=>Number(a.mobile.mode==='flow')-Number(z.mobile.mode==='flow'))
+ const [lockMode,L]=useState(false)
+ const first=b.nodes.find(a=>a.id===b.start)
+ const [highlight,showMedia]=useState(null)
  const [groups,G]=useState(false),[groupId,choose]=useState(''),[search,Q]=useState('')
  const v=all.find(a=>a.id===active)||all.find(a=>a.mobile.mode==='hook'&&a.mobile.anchor===anchorId)||all[0],m=v?.mobile
  const map=byKey(catalog(b))
@@ -43,6 +49,7 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  const previous=after&&all.find(t=>t.id===m.anchor)
  const replyOptions=previous&&previous.mobile.mode!=='outbound'?previous.choices.filter(c=>!automatic(c)&&!isLike(previous,c)):[]
  function add(channel,mode='hook',reaction=''){
+   L(false)
    const chapter=anchor.chapter
    const y=Math.max(...b.nodes.filter(n=>n.chapter===chapter).map(n=>n.y+n.choices.length*40))+245
    const a=node(chapter,0,y)
@@ -101,19 +108,29 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  return <div className="phone-desk">
  <div className="phone-list">
  <small>当前段落 · {label(anchor)}</small><p>在下方新建，或选择已有消息编辑。</p>
+ <button className={'wide lock-link '+(lockMode?'chosen':'')} onClick={()=>{G(false);L(!lockMode)}}>{lockMode?'返回消息编辑':'锁屏设置与预览'}</button>
  <b>主角发起</b>
  <div className="channels"><button onClick={()=>add('dm','outbound')}>＋ 主动私聊</button><button onClick={()=>add('moments','outbound')}>＋ 主角发圈</button></div>
  <b>收到的消息</b>
  <div className="channels">{Object.entries(channels).map(([id,name])=><button key={id} onClick={()=>add(id)}><Plus/>{name}</button>)}</div>
- <div className="flex"><button onClick={()=>actor()}>人物与联系人</button><button className={groups?'chosen':''} onClick={()=>G(!groups)}>群管理</button></div>
+ <div className="flex"><button onClick={()=>actor()}>人物与联系人</button><button className={groups?'chosen':''} onClick={()=>{L(false);G(!groups)}}>群管理</button></div>
  <input className="wide" placeholder="搜索消息、群、联系人" value={search} onChange={e=>Q(e.target.value)}/>
  {all.filter(a=>(a.line+a.name+subject(b,a)+a.mobile.title).includes(search)).map(a=>
-  <button className={'letter '+(a===v&&!groups?'chosen':'')} key={a.id} onClick={()=>{select(a.id);G(false)}}>
-   <small>{channels[a.mobile.channel]} · {subject(b,a)}</small><b>{label(a)}</b><small>{a.line||'待填写'}</small>
+  <button className={'letter '+(a===v&&!groups&&!lockMode?'chosen':'')} key={a.id} onClick={()=>{L(false);select(a.id);G(false)}}>
+   <small>{channels[a.mobile.channel]} · {subject(b,a)}</small><b>{label(a)}</b><small>{a.line||mediaLabel(a.mobile)||'待填写'}</small>
   </button>)}
  </div>
- <div className="compose" key={groups?'groups':v?.id}>
- {groups?<><div className="flex"><h3>微信群聊</h3><div className="grow"/><button onClick={()=>G(false)}>返回消息</button></div>
+ <div className="compose" key={lockMode?'lock':groups?'groups':v?.id}>
+ {lockMode?<><h3>锁屏壁纸与表情</h3>
+ <p>在这里更换整部作品共用的锁屏。右侧可点缩略图看原图。试玩时只显示已经送达的通知。</p>
+ <Attachments b={b} edit={edit} wallpaper/>
+ {(!first.kind||['player','talk'].includes(first.kind))&&<label className="membership"><input type="checkbox" checked={!!first.lockScreen} onChange={e=>edit(d=>d.nodes.find(t=>t.id===d.start).lockScreen=e.target.checked)}/>以手机锁屏开场</label>}
+ {first.lockScreen&&<p>开场建议只保留一个「收起手机」选项，供玩家进入主线。其他段落可在试玩时点「查看锁屏」。</p>}
+ <h4>哪些消息出现在锁屏上？</h4>
+ {all.filter(t=>t.mobile.mode!=='outbound').map(a=><label key={a.id} className="membership lock-entry">
+ <input type="checkbox" checked={!!a.mobile.notify} onChange={e=>edit(d=>d.nodes.find(t=>t.id===a.id).mobile.notify=e.target.checked)}/>
+ {channels[a.mobile.channel]} · {subject(b,a)}　{label(a)}</label>)}
+ </>:groups?<><div className="flex"><h3>微信群聊</h3><div className="grow"/><button onClick={()=>G(false)}>返回消息</button></div>
  <Groups {...{b,edit}} id={groupId} select={choose}/></>:!v?<>
  <h3>谁先发消息？</h3><p>让玩家自己开口，选「主动私聊」或「主角发圈」。等别人发来消息，选下方的私聊、群聊、朋友圈或新闻。</p><p>① 在左侧选一种推送。联系人来自人物档案。</p><p>② 设置发信人、内容和送达时机。</p><p>③ 添加多条回复，连接已有节点。从头试玩验证实际送达与分支。</p></>:<>
  <div className="flex"><input className="grow" aria-label="消息节点名" value={v.name} onChange={e=>update(a=>a.name=e.target.value)}/><button onClick={()=>go(v.id)}>画布定位<ArrowRight/></button></div>
@@ -126,7 +143,9 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  </div>
  {m.channel==='news'&&<input aria-label="新闻标题" className="wide" placeholder="新闻标题" value={m.title} onChange={e=>change({title:e.target.value})}/>}
  {m.fromPlayer&&m.channel==='dm'&&<p>这条消息显示为过往由主角发送。联系人栏选择收信人。</p>}
- {m.reaction!=='like'&&<textarea rows={3} aria-label="消息内容" placeholder="输入消息或正文…" value={v.line} onChange={e=>update(a=>a.line=e.target.value)}/>}
+ {m.reaction!=='like'&&(m.channel==='news'?<textarea rows={3} aria-label="消息内容" placeholder="输入新闻正文…" value={v.line} onChange={e=>update(a=>a.line=e.target.value)}/>:<Attachments {...{b,v,edit}} preview={()=>showMedia({id:v.id})}>
+ <textarea rows={3} aria-label="消息内容" onFocus={()=>showMedia({id:v.id})} placeholder="写消息，也可以只发图片或表情包…" value={v.line} onChange={e=>update(a=>a.line=e.target.value)}/>
+ </Attachments>)}
  {!out&&!after&&<>
  <div className="flex wrap">
  <input className="grow" aria-label="原始时间" placeholder="原始日期与时间 · 默认用送达时刻" value={m.displayTime||''} onChange={e=>change({displayTime:e.target.value})}/>
@@ -138,27 +157,29 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  <p>每行可绑定一个已读变量。试玩中，看到该条正文时会把变量设为 1。发言人填「我」显示在右侧。</p>
  {(m.history||[]).map((row,i)=>{
    const set=patch=>update(a=>Object.assign(a.mobile.history[i],patch))
-   return <div className="past-line" key={i}>
+   return <div className="past-line" key={row.id}>
     <div className="flex"><input className="grow" placeholder="日期与时间" value={row.time} onChange={e=>set({time:e.target.value})}/><input className="grow" placeholder="发言人" value={row.who} onChange={e=>set({who:e.target.value})}/><button aria-label="删除旧消息" onClick={()=>update(a=>a.mobile.history.splice(i,1))}><Trash2/></button></div>
-    <textarea rows={2} aria-label={'旧消息 '+(i+1)} value={row.text} onChange={e=>set({text:e.target.value})}/>
+    <Attachments {...{b,v,edit,row}} preview={()=>showMedia({id:v.id,row:row.id})}>
+    <textarea rows={2} aria-label={'旧消息 '+(i+1)} placeholder="文字、图片或表情包" value={row.text} onFocus={()=>showMedia({id:v.id,row:row.id})} onChange={e=>set({text:e.target.value})}/>
+    </Attachments>
     <select aria-label="读到此条后设为 1" className="wide" value={row.readKey||''} onChange={e=>set({readKey:e.target.value})}><option value="">不记录已读</option>{b.vars.map(k=><option value={k.id} key={k.id}>读到后记录 · {k.name}</option>)}</select>
    </div>
  })}
- <button onClick={()=>update(a=>(a.mobile.history??=[]).push({time:'',who:'',text:''}))}>＋ 添加旧消息</button>
+ <button onClick={()=>update(a=>(a.mobile.history??=[]).push({id:uid(),time:'',who:'',text:''}))}>＋ 添加旧消息</button>
  </details>:<textarea rows={2} aria-label="既有互动" value={m.discussion||''} onChange={e=>change({discussion:e.target.value})} placeholder="已有的点赞、评论和回复，每行一条"/>}
  </>}
  {v.stage&&<label>创作备注 · 仅作者可见<textarea rows={2} value={v.stage} onChange={e=>update(a=>a.stage=e.target.value)}/></label>}
- {social&&!after&&<Attachments v={v} edit={edit}/>}
+
  <div className="flex wrap">
  {m.channel==='group'&&<button className="mint" onClick={()=>add('group','after')}>＋ 让群成员接话</button>}
  {m.channel==='dm'&&<button className="mint" onClick={()=>add('dm','after')}>＋ 联系人接话</button>}
  {social&&!after&&<><button onClick={()=>add('moments','after','like')}>＋ NPC 点赞</button><button onClick={()=>add('moments','after','comment')}>＋ NPC 评论</button></>}
  </div>
- {after?<><h4>接在哪条消息后面？</h4><select className="wide" aria-label="上一条消息" value={m.anchor} onChange={e=>change({anchor:e.target.value,replyId:''})}>
+ {after?<><label className="membership"><input type="checkbox" checked={!!m.notify} onChange={e=>change({notify:e.target.checked})}/>锁屏通知</label><h4>接在哪条消息后面？</h4><select className="wide" aria-label="上一条消息" value={m.anchor} onChange={e=>change({anchor:e.target.value,replyId:''})}>
  <option value="">选择消息</option>{all.filter(t=>validParent(v,t)).map(t=><option key={t.id} value={t.id}>{label(t)} · {t.line.slice(0,16)}</option>)}</select>
  <div className="flex wrap"><select aria-label="接话时机" value={m.afterAction||'sent'} onChange={e=>change({afterAction:e.target.value,replyId:''})}>
  <option value="sent">消息出现后</option><option value="reply">玩家回复后</option>{social&&<option value="liked">玩家点赞后</option>}</select>
- {m.afterAction==='reply'&&<select aria-label="等待哪条回复" value={m.replyId||''} onChange={e=>change({replyId:e.target.value})}><option value="">任意玩家回复</option>{replyOptions.map(c=><option key={c.id} value={c.id}>仅当玩家选「{c.text}」</option>)}</select>}
+ {m.afterAction==='reply'&&<select aria-label="等待哪条回复" value={m.replyId||''} onChange={e=>change({replyId:e.target.value})}><option value="">任意玩家回复</option>{replyOptions.map(c=><option key={c.id} value={c.id}>仅当玩家选「{answerText(c)}」</option>)}</select>}
  <label>延迟 <input type="number" min="0" value={m.delay||0} onChange={e=>change({delay:Math.max(0,Math.trunc(+e.target.value))})}/> 分钟</label>
  {m.channel==='group'&&<label className="membership"><input type="checkbox" checked={!!m.quote} onChange={e=>change({quote:e.target.checked})}/>引用上一条</label>}</div></>:out?<><h4>什么时候允许玩家发送？</h4>
  <select className="wide" aria-label="允许发送的段落" value={m.atAnchor?m.anchor:'*'} onChange={e=>change({atAnchor:e.target.value!=='*',anchor:e.target.value==='*'?'':e.target.value})}>
@@ -186,6 +207,7 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  {v.choices.map((c,i)=><div className="phone-choice" key={c.id}>
  {!out&&<div className="flex">{automatic(c)?<b className="grow">送达后自动执行 · 无需玩家操作</b>:<input aria-label={'回复 '+(i+1)} className="grow" placeholder="玩家的回复内容" value={c.text} onChange={e=>update(a=>a.choices[i].text=e.target.value)}/>}
  <button title="删除回复" onClick={()=>update(a=>a.choices.splice(i,1))}><Trash2/></button></div>}
+ {!out&&!automatic(c)&&!isLike(v,c)&&!c.defer&&m.channel!=='news'&&<Attachments {...{b,v,edit}} answer={c} preview={()=>showMedia({id:v.id,answer:c.id})}/>}
  <div className="flex"><select className="grow" aria-label={'回复去向 '+(i+1)} value={c.to} onChange={e=>update(a=>a.choices[i].to=e.target.value)}>
  <option value="">结束本段</option>{options.filter(o=>!all.some(p=>p.id===o.key&&p.mobile.mode==='after'))}</select><button onClick={()=>rules(v,i)}>条件与结果</button></div>
  {!out&&!automatic(c)&&!isLike(v,c)&&!c.defer&&<label className="membership"><input type="checkbox" checked={!!c.followup} onChange={e=>update(a=>a.choices[i].followup=e.target.checked)}/>追问后保留其他回复</label>}
@@ -196,6 +218,6 @@ export function PhoneDesk({b,active,anchorId,edit,select,go,rules,play,actor}){
  </div>
  <div className="phone-look">
  <div className="flex"><small>排版预览 · 忽略条件和延迟</small><button className="primary" onClick={()=>play(b.start)}>从头试玩</button></div>
- <Handset key={v?.id} b={b} posts={preview} time={post?.at??1080} focus={v?thread(v,v.speaker):''}/>
+ {lockMode?<LockScreen b={b} time={asTime(clockFor(b,b.chapters.find(h=>h.id===first.chapter)))} headline={first.lockScreen?first.line:''} alerts={all.filter(a=>a.mobile.notify&&a.mobile.mode!=='outbound').reverse().map(node=>({node,sender:node.speaker,at:node.mobile.mode==='time'?asTime(node.mobile):undefined}))}/>:<Handset key={v?.id} highlight={highlight?.id===v?.id?highlight:null} b={b} posts={preview} time={post?.at??1080} focus={v?thread(v,v.speaker):''}/>}
  </div></div>
 }
